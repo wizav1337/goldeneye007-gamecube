@@ -53,14 +53,23 @@ static size_t deferred_texture_free_count;
 
 static unsigned char gp_fifo[DEFAULT_FIFO_SIZE] __attribute__((aligned(32)));
 
+// Two near planes. Depth-tested scenery uses GX_NEAR_PLANE, a little under the
+// game's own 10, which keeps depth precise far away (at 1, distant overlapping
+// surfaces on Dam flickered). Draws without a depth test - the held gun - use
+// GX_NEAR_CLOSE: nothing on a gun held right in front of Bond is cut, and with
+// no depth test its precision doesn't matter.
+#ifndef GX_NEAR_CLOSE
+#define GX_NEAR_CLOSE 1.0f
+#endif
 #ifndef GX_NEAR_PLANE
-#define GX_NEAR_PLANE 1.0f // as close as depth precision allows: guns held close (rocket launcher) and walls right in front of Bond are never cut (16 cut them)
+#define GX_NEAR_PLANE 8.0f
 #endif
 #define GX_FAR_PLANE 1000000.0f // beyond any level: the N64 drew distant hills that 24000 cut off
 #define GX_DECAL_BIAS 0.0001f
 #define GX_TEXTURE_EDGE_ALPHA_THRESHOLD 76
 
 static Mtx44 gx_perspective_mtx; // 3D feeds -w as z, GX divides by real w
+static Mtx44 gx_perspective_close_mtx; // the same with the GX_NEAR_CLOSE near plane
 static Mtx44 gx_ortho_mtx;       // 2D/HUD: pass-through of already-NDC coords
 
 static bool gfx_gx_z_is_from_0_to_1(void)
@@ -1029,7 +1038,7 @@ static void gfx_gx_draw_triangles(float buf_vbo[], UNUSED size_t buf_vbo_len, si
     if (is_2d)
         GX_LoadProjectionMtx(gx_ortho_mtx, GX_ORTHOGRAPHIC);
     else
-        GX_LoadProjectionMtx(gx_perspective_mtx, GX_PERSPECTIVE);
+        GX_LoadProjectionMtx(depth_test_on ? gx_perspective_mtx : gx_perspective_close_mtx, GX_PERSPECTIVE);
 
     const f32 want_far_z = (!is_2d && zmode_decal_on) ? (1.0f - GX_DECAL_BIAS) : 1.0f;
     if (want_far_z != applied_far_z)
@@ -1121,6 +1130,12 @@ static void gx_build_projection(void)
     gx_perspective_mtx[2][3] = -(n * f) / (f - n); // far  (w=f) -> NDC z  0
     gx_perspective_mtx[3][2] = -1.0f;
     gx_perspective_mtx[3][3] = 0.0f;
+    {
+        const f32 nc = GX_NEAR_CLOSE;
+        memcpy(gx_perspective_close_mtx, gx_perspective_mtx, sizeof(gx_perspective_mtx));
+        gx_perspective_close_mtx[2][2] = -nc / (f - nc);
+        gx_perspective_close_mtx[2][3] = -(nc * f) / (f - nc);
+    }
 
     memset(gx_ortho_mtx, 0, sizeof(gx_ortho_mtx));
     gx_ortho_mtx[0][0] = 1.0f;

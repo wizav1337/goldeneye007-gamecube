@@ -220,6 +220,7 @@ static uint32_t gfx_hash_texture(const uint8_t *data, uint32_t size) {
 
 #include <time.h>
 #ifdef GC_PERF_REPORT
+uint32_t gPerfGfx, gPerfWait, gPerfVsync, gPerfTris, gPerfDraws;
 #include "../gc_perf.h"
 #endif
 
@@ -2819,6 +2820,18 @@ void gfx_run(Gfx *commands) {
     gPerfGfx = p1 - p0;
     gPerfWait = p2 - p1;
     gPerfVsync = perf_ticks() - p2;
+    {
+        // every 2 s: average CPU time building the frame, waiting for the GPU
+        // and for vsync (microseconds), triangles and draw calls per frame
+        static uint32_t n, sg, sw, sv, st, sd;
+        n++; sg += gPerfGfx; sw += gPerfWait; sv += gPerfVsync; st += gPerfTris; sd += gPerfDraws;
+        gPerfTris = gPerfDraws = 0;
+        if (n == 120) {
+            SYS_Report("PERF gfx %u us gpuwait %u us vsync %u us tris %u draws %u\n",
+                PERF_US(sg / n), PERF_US(sw / n), PERF_US(sv / n), st / n, sd / n);
+            n = sg = sw = sv = st = sd = 0;
+        }
+    }
 #endif
 }
 

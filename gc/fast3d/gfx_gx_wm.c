@@ -122,6 +122,19 @@ void gc_present(void)
     fb ^= 1;
     GX_CopyDisp(framebuffer[fb], GX_TRUE);
     GX_DrawDone();
+#ifndef GC_MIN_FIELDS
+#define GC_MIN_FIELDS 2
+#endif
+    {
+        // Steady pacing: a new picture at most every GC_MIN_FIELDS retraces.
+        // The game's frame rate is variable (as on the N64, whose CPU rarely
+        // managed a frame within one field); here frames often alternated
+        // between 1 and 2 fields, a visible judder. A steady 30 is smoother.
+        static uint32_t last_shown;
+        while ((uint32_t) (retrace_count - last_shown) < GC_MIN_FIELDS)
+            VIDEO_WaitVSync();
+        last_shown = retrace_count;
+    }
     VIDEO_SetNextFramebuffer(framebuffer[fb]);
     VIDEO_Flush();
 }

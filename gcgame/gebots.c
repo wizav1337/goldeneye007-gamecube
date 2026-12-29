@@ -215,6 +215,13 @@ static f32 tile_height(StandTile *t) {
     return y / n;
 }
 
+#ifndef GC_BOT_KP
+#define GC_BOT_KP 3.6f // turn gain on a visible target (2.6 lagged: aim error 14 deg on average, now ~9)
+#endif
+#ifndef GC_BOT_KD
+#define GC_BOT_KD 2.4f
+#endif
+
 // Links a bot found it could not cross (a ledge, a gap, a door that opens only
 // from the other side): shared by every bot and kept for the whole match, so no
 // bot goes back to the same dead end. (Blocks lasting 10 s had bots returning
@@ -1213,7 +1220,7 @@ extern int sprintf(char *, const char *, ...);
             // and circling its target point
             f32 rate = wrap180(theta - b->prev_theta2);
             // fighting: turn harder so the aim gets on target quickly
-            f32 kp = visible ? 2.6f : 1.6f, kd = visible ? 2.0f : 3.0f;
+            f32 kp = visible ? GC_BOT_KP : 1.6f, kd = visible ? GC_BOT_KD : 3.0f;
             f32 ff = visible ? b->tb_rate : 0.0f;
             f32 turn = (err * kp - (rate - ff) * kd + ff * 1.5f) * (b->turn_sign_known ? b->turn_sign : 1.0f);
             b->prev_theta2 = theta;
