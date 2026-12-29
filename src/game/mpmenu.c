@@ -40,6 +40,7 @@ s32 alt_gameover_msg_timer;
 s32 g_pausedFlag;
 s32 who_paused;
 #ifdef TARGET_GC
+extern int gc_slot_is_bot(int port);
 static s32 gc_mp_exit_vote[4]; // players who chose Exit (cleared for each match)
 #endif
 
@@ -702,12 +703,21 @@ void mpwatchMenuTick(void)
 
                         for (i = 0; i < player_count; i++)
                         {
+#ifdef TARGET_GC
+                            // GameCube port: bots never press a button at the end of
+                            // a match, so they always count as finished.
+                            if (g_playerPointers[i]->mpmenumode == MENU_FINISHED || gc_slot_is_bot(i))
+#else
                             if (g_playerPointers[i]->mpmenumode == MENU_FINISHED)
+#endif
                             {
                                 menu_count++;
                             }
                         }
 
+#if defined(TARGET_GC) && defined(GC_DEBUG)
+                        { extern void SYS_Report(const char *, ...); SYS_Report("MPEND player %d finished, %d/%d\n", player_num, menu_count, player_count); }
+#endif
                         if (menu_count == player_count)
                         {
                             bossSetLoadedStage(LEVELID_TITLE);

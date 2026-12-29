@@ -1134,6 +1134,9 @@ void lvlManageMpGame(void)
             }
         }
 
+#ifdef GC_TEST_SHORTMATCH
+        if (g_MpTime > 1800) g_MpTime = 1800; // test only: 30 s matches
+#endif
         if (g_MpTime > 0)
         {
             s32 current_time;

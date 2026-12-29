@@ -7,6 +7,16 @@ this list.
 
 ---
 
+## Preview 27
+
+**End of the match**
+- Bots no longer press anything once a match ends. Their fire, action and
+  Start presses used to drive the end-of-match screens at random, so whether
+  the game left the match was a lottery.
+- Bots always count as finished on the end-of-match screen. The game returns
+  to the menu as soon as every human player presses Start.
+- Bots also stay still while a pause or score menu is open for their slot.
+
 ## Preview 26
 
 **Bots**

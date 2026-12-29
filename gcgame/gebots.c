@@ -1407,7 +1407,16 @@ static void gc_bots_think_inner(void) {
 #ifdef GC_DEBUG
             { extern int gc_bc; gc_bc = 300 + s; }
 #endif
-            bot_game(s, b, pad);
+            // Once the match is over (or frozen for the end), or while this
+            // bot's pause/score menu is up, a bot touches nothing: its
+            // fire, action and Start presses would otherwise drive the
+            // end-of-match screens at random.
+            extern s32 g_gameOverFlag, g_stopPlayFlag;
+            if (g_gameOverFlag || g_stopPlayFlag || g_playerPointers[s]->mpmenuon) {
+                b->tick--;
+            } else {
+                bot_game(s, b, pad);
+            }
 #ifdef GC_TEST_KILL
             // Test only: kill this bot now and then so the death blood and
             // sting can be checked without waiting for a real fight.
