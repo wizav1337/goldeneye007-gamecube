@@ -1,0 +1,77 @@
+name: Bug report
+description: Something looks, sounds or plays wrong compared with the N64 original
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for testing! Please don't attach the ROM, an ISO or a DOL: builds contain game data and can't be shared here.
+  - type: input
+    id: build
+    attributes:
+      label: Build
+      description: Preview number, or the commit you built from
+      placeholder: Preview 28
+    validations:
+      required: true
+  - type: dropdown
+    id: hardware
+    attributes:
+      label: Where did you play?
+      options:
+        - Real GameCube
+        - Wii (GameCube mode)
+        - Dolphin
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: loader
+    attributes:
+      label: How it was loaded
+      description: For example Swiss + SD2SP2, PicoBoot, GC Loader, Wii Nintendont, Dolphin version
+  - type: dropdown
+    id: video
+    attributes:
+      label: Video mode
+      options:
+        - 480p
+        - 480i
+        - PAL 50 Hz
+        - Not sure
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Game mode
+      options:
+        - Single player
+        - Multiplayer with bots
+        - Multiplayer, humans only
+        - Menus / intro
+    validations:
+      required: true
+  - type: input
+    id: where
+    attributes:
+      label: Level or map, and difficulty
+      placeholder: Temple, 4 players, 3 bots
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you saw, and what the N64 original does there instead
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to make it happen
+      placeholder: |
+        1. Start a 4-player match on Temple
+        2. Walk to the top of the stairs
+        3. ...
+  - type: textarea
+    id: media
+    attributes:
+      label: Photo or video
+      description: A phone photo of the TV is perfect

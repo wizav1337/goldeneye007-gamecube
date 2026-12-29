@@ -364,6 +364,21 @@ static void check_exit_combo(void) {
         if (on && !sTog) gc_smooth_enabled ^= 1;
         sTog = on;
     }
+    {
+        // Z + D-pad Down on controller 1 switches rumble on or off
+        extern int gc_rumble_enabled;
+        static int sTogR;
+        u16 b = PAD_ButtonsHeld(0);
+        int on = (b & (PAD_TRIGGER_Z | PAD_BUTTON_DOWN)) == (PAD_TRIGGER_Z | PAD_BUTTON_DOWN);
+        if (on && !sTogR) {
+            gc_rumble_enabled ^= 1;
+            if (!gc_rumble_enabled) {
+                int k;
+                for (k = 0; k < 4; k++) PAD_ControlMotor(k, PAD_MOTOR_STOP_HARD);
+            }
+        }
+        sTogR = on;
+    }
     // a few polls in a row, so a stray press while switching grips does not quit
     sHeld = want ? sHeld + 1 : 0;
     if (sHeld >= 3) gc_exit_to_loader();
@@ -537,8 +552,14 @@ s32 osMotorInit(OSMesgQueue *mq, void *pfs, s32 channel) {
     return ((sPadMask >> channel) & 1) ? 0 : 1;
 }
 
+// Rumble on/off: L on the multiplayer options screen, or Z + D-pad Down in
+// game (controller 1). Applies to every player and to single player.
+int gc_rumble_enabled = 1;
+
 s32 osMotorStart(void *pfs) {
-    PAD_ControlMotor(((PfsHead *) pfs)->channel, PAD_MOTOR_RUMBLE);
+    int ch = ((PfsHead *) pfs)->channel;
+    // a bot's port has no controller in it, and rumble can be switched off
+    PAD_ControlMotor(ch, (gc_rumble_enabled && !gc_slot_is_bot(ch)) ? PAD_MOTOR_RUMBLE : PAD_MOTOR_STOP);
     return 0;
 }
 

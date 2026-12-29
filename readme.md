@@ -25,11 +25,17 @@ See **[CHANGELOG.md](./CHANGELOG.md)** for every preview build and what it fixed
 - **Bots:** computer players for 1–4 player split-screen multiplayer
   (`gcgame/gebots.c`), with path-finding over the level's walkable tiles, line of
   sight, memory of the last seen enemy, weapon pick-ups and adjustable difficulty.
+  Each match deals the bots different personalities: Soldier (all-rounder),
+  Rusher (charges in close), Camper (holds spots and keeps its distance) and
+  Hunter (long memory, follows every sound).
+- **Rumble:** GameCube controller rumble when you fire and when you're hit, as
+  with the N64 Rumble Pak. It can be switched off.
 - **Everything unlocked:** every mission (including Aztec and Egyptian), every
   difficulty including 007 mode, all multiplayer maps and characters, and all
   cheats. There is no memory card use and nothing is saved.
 - **Video:** 480p when a component or digital video cable is connected, 480i
-  otherwise.
+  otherwise. PAL consoles get PAL60 (EURGB60), so the game runs at full speed
+  on PAL TVs.
 - **Disc image:** `gc/build_iso.sh` makes a bootable ISO with a banner. The ROM
   data is embedded in the DOL, so Swiss, an ODE or the IPL load the whole game
   and the drive isn't used afterwards.
@@ -44,6 +50,9 @@ C-buttons on the C-stick, Start).
   cubiboot / a modchip start again.
 - **Z + D-pad Up:** turn the optional edge-smoothing pass on or off (off by
   default).
+- **Z + D-pad Down:** rumble on or off (on by default).
+- **Multiplayer options screen:** X turns bots on or off, Y sets their
+  difficulty, L turns rumble on or off.
 
 ## Building
 

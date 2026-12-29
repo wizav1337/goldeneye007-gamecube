@@ -32,7 +32,20 @@ static void gfx_gx_wm_init(UNUSED const char *game_name, UNUSED bool start_in_fu
     {
         static GXRModeObj mode;
         int prog = VIDEO_HaveComponentCable();
-        mode = prog ? TVNtsc480Prog : TVNtsc480IntDf;
+        // A PAL console gets PAL60 (EURGB60): the same 60 Hz timing as NTSC,
+        // so the game, music and voices run at the right speed, in a signal
+        // PAL TVs take. (A 50 Hz picture would need the whole game slowed
+        // to 50 frames, as the N64 PAL release did.)
+        int tv = VIDEO_GetCurrentTvMode();
+        int pal = (tv == VI_PAL || tv == VI_EURGB60);
+#ifdef GC_TEST_PAL
+        pal = 1; // test only: act as a PAL console
+#endif
+        if (prog) {
+            mode = pal ? TVEurgb60Hz480Prog : TVNtsc480Prog;
+        } else {
+            mode = pal ? TVEurgb60Hz480IntDf : TVNtsc480IntDf;
+        }
         {
             // A very light vertical filter on the EFB->XFB copy (about 8% of each
             // neighbouring line), in 480p and 480i alike. The stock 480i
@@ -42,7 +55,7 @@ static void gfx_gx_wm_init(UNUSED const char *game_name, UNUSED bool start_in_fu
             memcpy(mode.vfilter, soft, sizeof(soft));
         }
         rmode = &mode;
-        SYS_Report("Video mode: %s\n", prog ? "480p" : "480i");
+        SYS_Report("Video mode: %s%s\n", prog ? "480p" : "480i", pal ? " (PAL60)" : "");
     }
 #else
     rmode = VIDEO_GetPreferredMode(NULL);

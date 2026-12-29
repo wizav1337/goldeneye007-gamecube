@@ -125,7 +125,21 @@ struct Bot {
     f32 last_side;
     PropRecord *goal_seen;    // the goal being walked to, and for how long
     s32 goal_ticks;
+    // personality (picked for each match): how a bot plays
+    s32 pers;
+    s32 hold_ticks;           // camper: time left holding a spot
+    f32 anchor_x, anchor_z;   // where we were a few seconds ago
+    s32 anchor_ticks, anchor_walk;
 };
+
+// Bot personalities. Each match the bots get different ones, so matches
+// don't all play the same:
+//  SOLDIER  - the all-rounder (how bots played before)
+//  RUSHER   - charges in close, strafes a lot, short memory
+//  CAMPER   - keeps its distance, holds a spot and watches, rarely chases
+//  HUNTER   - long memory, follows every sound, keeps after its target
+enum { PERS_SOLDIER, PERS_RUSHER, PERS_CAMPER, PERS_HUNTER, PERS_COUNT };
+static const char *const sPersName[PERS_COUNT] = { "SOLDIER", "RUSHER", "CAMPER", "HUNTER" };
 
 static struct Bot sBots[4];
 static u32 sRng = 0x1234567;
@@ -708,7 +722,17 @@ static void bot_game(int slot, struct Bot *b, BotPad *pad) {
         static StandTile *level;
         f32 rad;
         extern void bondviewGetCollisionRadius(PropRecord *, f32 *, f32 *, f32 *);
-        if (level != standTileStart) { level = standTileStart; memset(sWalkKey, 0, sizeof(sWalkKey)); sNumBlocks = 0; sNumLocked = 0; sLockScan = sNavClock - 1000; sRoamLevel = NULL; }
+        if (level != standTileStart) { level = standTileStart; memset(sWalkKey, 0, sizeof(sWalkKey)); sNumBlocks = 0; sNumLocked = 0; sLockScan = sNavClock - 1000; sRoamLevel = NULL;
+            {
+                // new match: deal the bots personalities, a different mix each
+                // time (three bots never all get the same one)
+                int k, first = rnd() % PERS_COUNT;
+                for (k = 1; k < 4; k++) { sBots[k].pers = (first + k - 1) % PERS_COUNT; sBots[k].hold_ticks = 0; }
+#ifdef GC_DEBUG
+                SYS_Report("BOTPERS %s %s %s\n", sPersName[sBots[1].pers], sPersName[sBots[2].pers], sPersName[sBots[3].pers]);
+#endif
+            }
+        }
         // which doors are locked (rescanned every 5 s: a door's state can change)
         if (sNavClock - sLockScan >= 300) { sLockScan = sNavClock; scan_locked_doors(); }
         if (sRoamLevel != standTileStart && me->prop->stan != NULL) { sRoamLevel = standTileStart; roam_collect(me->prop->stan); }
@@ -879,11 +903,14 @@ extern int sprintf(char *, const char *, ...);
             // remember where they were, to look there once they slip away
             b->mem_stan = tgt->prop->stan; b->mem_x = tgt->prop->pos.x; b->mem_z = tgt->prop->pos.z;
             b->mem_ticks = 60 * (gc_bot_skill == 2 ? 12 : gc_bot_skill == 1 ? 8 : 5);
+            if (b->pers == PERS_HUNTER) b->mem_ticks += b->mem_ticks / 2;
+            else if (b->pers == PERS_CAMPER) b->mem_ticks /= 2;
+            b->hold_ticks = 0;
         }
         if (tgt != NULL) {
             if (visible) {
                 b->unseen_ticks = 0;
-            } else if (++b->unseen_ticks > 60 * 25 && n > 2) {
+            } else if (++b->unseen_ticks > 60 * (b->pers == PERS_HUNTER ? 45 : b->pers == PERS_CAMPER ? 10 : 25) && n > 2) {
                 // 25 s of chasing without a sight of them: try someone else
                 b->skip_target = b->target;
                 b->skip_ticks = 60 * 20;
@@ -902,7 +929,20 @@ extern int sprintf(char *, const char *, ...);
                 want += atan2f(lateral, dist > 50.0f ? dist : 50.0f) * (180.0f / 3.14159265f);
             }
             if (b->armed) {
-                fwd = dist > 900.0f ? 75.0f : (dist < 300.0f ? -40.0f : 20.0f);
+                switch (b->pers) {
+                case PERS_RUSHER: // get in close
+                    fwd = dist > 250.0f ? 85.0f : (dist < 110.0f ? -25.0f : 45.0f);
+                    break;
+                case PERS_CAMPER: // keep the range, back off if they come close
+                    fwd = dist > 1500.0f ? 45.0f : (dist < 650.0f ? -60.0f : 0.0f);
+                    break;
+                case PERS_HUNTER: // press the attack, but not into their face
+                    fwd = dist > 700.0f ? 80.0f : (dist < 250.0f ? -40.0f : 30.0f);
+                    break;
+                default:
+                    fwd = dist > 900.0f ? 75.0f : (dist < 300.0f ? -40.0f : 20.0f);
+                    break;
+                }
             } else {
                 fwd = dist > 60.0f ? 80.0f : 0.0f; // no gun: close in and slap
             }
@@ -968,7 +1008,10 @@ extern int sprintf(char *, const char *, ...);
                 // now and then a bot hears a fight or footsteps and heads that way
                 if (--b->hunch_timer <= 0) {
                     b->hunch_timer = 60 * (gc_bot_skill == 2 ? 4 : gc_bot_skill == 1 ? 7 : 12) + rnd() % 240;
-                    if (tgt != NULL && (rnd() % 100) < (gc_bot_skill == 2 ? 85 : gc_bot_skill == 1 ? 65 : 40)) {
+                    int chance = gc_bot_skill == 2 ? 85 : gc_bot_skill == 1 ? 65 : 40;
+                    if (b->pers == PERS_HUNTER) chance += 15;
+                    else if (b->pers == PERS_CAMPER) chance -= 30;
+                    if (tgt != NULL && (rnd() % 100) < chance) {
                         b->mem_stan = tgt->prop->stan; b->mem_x = tgt->prop->pos.x; b->mem_z = tgt->prop->pos.z;
                         b->mem_ticks = 60 * 10;
                     }
@@ -977,7 +1020,14 @@ extern int sprintf(char *, const char *, ...);
                     gstan = b->mem_stan; ggx = b->mem_x; ggz = b->mem_z;
                 } else {
                     f32 qx = b->roam_x - mx, qz = b->roam_z - mz;
-                    if (b->roam_stan == NULL || --b->roam_ticks <= 0 || qx * qx + qz * qz < 160.0f * 160.0f) {
+                    int arrived = b->roam_stan != NULL && qx * qx + qz * qz < 160.0f * 160.0f;
+                    if (arrived && b->pers == PERS_CAMPER && b->hold_ticks == 0) {
+                        b->hold_ticks = 60 * 6 + rnd() % (60 * 8); // a camper holds the spot 6-14 s
+                    }
+                    if (b->hold_ticks > 1) {
+                        b->hold_ticks--;
+                    } else if (b->roam_stan == NULL || --b->roam_ticks <= 0 || arrived) {
+                        b->hold_ticks = 0;
                         b->roam_stan = roam_pick(mx, mz, &b->roam_x, &b->roam_z);
                         b->roam_ticks = 60 * 25;
                         b->tile_timer = 0;
@@ -988,6 +1038,12 @@ extern int sprintf(char *, const char *, ...);
 #ifdef GC_DEBUG
             if ((b->tick % 120) == 0) SYS_Report("BOTGOAL %d %s pos %.0f %.0f goal %.0f %.0f mem %d hunch %d tgt %d\n", slot, b->goal ? "weapon" : (b->mem_ticks > 0 && b->mem_stan) ? "memory" : "roam", mx, mz, ggx, ggz, b->mem_ticks, b->hunch_timer, b->target);
 #endif
+            if (b->hold_ticks > 1 && !visible) {
+                // camper holding its spot: stand and look slowly left and right
+                gstan = NULL;
+                want = theta + (((b->tick / 150) & 1) ? 25.0f : -25.0f);
+                fwd = 0.0f;
+            }
             if (gstan != NULL) {
                 // (the guards' waypoint graph was tried first, but its lookup
                 // costs tens of milliseconds a call on the big levels, and the
@@ -1179,6 +1235,24 @@ extern int sprintf(char *, const char *, ...);
             } else {
                 b->still_frames = 0;
             }
+            // walking on the spot: pushing into a wall or a prop jiggles us
+            // back and forth, which the per-tick check above doesn't see.
+            // Every 3 s, if we meant to walk most of that time and got less
+            // than 60 units from where we were, count it as stuck.
+            if (fwd > 0.0f) b->anchor_walk++;
+            if (++b->anchor_ticks >= 90) {
+                f32 ax = mx - b->anchor_x, az = mz - b->anchor_z;
+                if (b->anchor_walk > 60 && ax * ax + az * az < 60.0f * 60.0f) {
+#ifdef GC_DEBUG
+                    SYS_Report("BOTJIGGLE %d at %.0f %.0f\n", sCurBotSlot, mx, mz);
+#endif
+                    b->still_frames = 26;
+                    b->nav_noprog += 40; // also lets the planner mark the way blocked
+                    b->roam_stan = NULL;
+                }
+                b->anchor_x = mx; b->anchor_z = mz;
+                b->anchor_ticks = 0; b->anchor_walk = 0;
+            }
 #ifdef GC_DEBUG
             b->dbg_dist += moved < 100.0f ? moved : 0.0f;
 #endif
@@ -1342,6 +1416,7 @@ static void gc_bots_think_inner(void) {
         u32 down = held & ~lastHeld;
         if (down & 0x0400) gc_bots_enabled ^= 1;          // PAD_BUTTON_X
         if (down & 0x0800) gc_bot_skill = (gc_bot_skill + 1) % 3; // PAD_BUTTON_Y
+        if (down & 0x0040) { extern int gc_rumble_enabled; gc_rumble_enabled ^= 1; } // PAD_TRIGGER_L
     }
     lastHeld = held;
 
@@ -1464,10 +1539,12 @@ void gc_bots_pad_hook(OSContPad *pads, u32 botmask) {
 // Text for the options screen
 const char *gc_bots_status_text(void) {
     static const char *skill[3] = { "EASY", "NORMAL", "HARD" };
-    static char buf[48];
+    static char buf[64];
     if (!gc_bots_enabled) {
-        return "X: BOTS OFF\n";
+        extern int gc_rumble_enabled;
+        return gc_rumble_enabled ? "X: BOTS OFF\nL: RUMBLE ON\n" : "X: BOTS OFF\nL: RUMBLE OFF\n";
     }
-    sprintf(buf, "X: BOTS ON   Y: %s\n", skill[gc_bot_skill]);
+    extern int gc_rumble_enabled;
+    sprintf(buf, "X: BOTS ON   Y: %s\nL: RUMBLE %s\n", skill[gc_bot_skill], gc_rumble_enabled ? "ON" : "OFF");
     return buf;
 }

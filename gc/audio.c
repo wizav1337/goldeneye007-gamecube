@@ -30,6 +30,8 @@ static volatile u32 sPrevLen;     // bytes of the block now playing
 static volatile u64 sPrevStart;   // timebase when it started
 u32 gc_aud_drop, gc_aud_under, gc_aud_in, gc_aud_calls;
 static s16 *sSilence;
+static s16 *sFade;           // used instead of silence when the queue runs dry
+static int sWasDry;
 
 static int pop(void) {
     int idx = -1;
@@ -61,10 +63,34 @@ static void dma_cb(void) {
     sPrevStart = gettime();
     idx = pop();
     if (idx >= 0) {
+        if (sWasDry) {
+            // coming back after a gap: ramp the start in, so it doesn't click
+            int k, n = sLen[idx] / 4 < 64 ? sLen[idx] / 4 : 64;
+            for (k = 0; k < n; k++) {
+                sBuf[idx][k * 2] = (s16) ((s32) sBuf[idx][k * 2] * k / n);
+                sBuf[idx][k * 2 + 1] = (s16) ((s32) sBuf[idx][k * 2 + 1] * k / n);
+            }
+            DCFlushRange(sBuf[idx], n * 4);
+            sWasDry = 0;
+        }
         AUDIO_InitDMA((u32) sBuf[idx], sLen[idx]);
         sPlaying = idx;
     } else {
-        AUDIO_InitDMA((u32) sSilence, 1024);
+        // nothing queued (a slow frame): rather than cut straight to digital
+        // silence, which clicks, fade from the last sample heard to zero
+        if (!sWasDry && sPlaying >= 0 && sLen[sPlaying] >= 4) {
+            s16 l = sBuf[sPlaying][sLen[sPlaying] / 2 - 2], r = sBuf[sPlaying][sLen[sPlaying] / 2 - 1];
+            int k;
+            for (k = 0; k < 256; k++) {
+                sFade[k * 2] = (s16) ((s32) l * (255 - k) / 256);
+                sFade[k * 2 + 1] = (s16) ((s32) r * (255 - k) / 256);
+            }
+            DCFlushRange(sFade, 1024);
+            AUDIO_InitDMA((u32) sFade, 1024);
+        } else {
+            AUDIO_InitDMA((u32) sSilence, 1024);
+        }
+        sWasDry = 1;
         sPlaying = -1;
         gc_aud_under++;
     }
@@ -86,6 +112,9 @@ s32 osAiSetFrequency(u32 frequency) {
         sSilence = memalign(32, 1024);
         memset(sSilence, 0, 1024);
         DCFlushRange(sSilence, 1024);
+        sFade = memalign(32, 1024);
+        memset(sFade, 0, 1024);
+        DCFlushRange(sFade, 1024);
         AUDIO_Init(NULL);
         AUDIO_SetDSPSampleRate(AI_SAMPLERATE_32KHZ);
         AUDIO_RegisterDMACallback(dma_cb);
@@ -209,7 +238,9 @@ u32 osAiGetLength(void) {
     // Our DMA pipeline always holds one more block than the N64's AI FIFO,
     // so leave that much out too: otherwise the game, aiming to top the
     // register up to one frame, falls ~2% short and the output runs dry.
-    u32 q = queued(), ahead = sLastIn * 3;
+    // (two blocks, not three: the game then keeps about one more frame of
+    // sound queued, so a slow frame no longer empties it)
+    u32 q = queued(), ahead = sLastIn * 2;
     return q > ahead ? q - ahead : 0;
 }
 

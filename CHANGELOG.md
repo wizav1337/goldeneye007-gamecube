@@ -7,6 +7,46 @@ this list.
 
 ---
 
+## Preview 28
+
+**Rumble**
+- GameCube controller rumble when you fire and when you take a hit, as the
+  N64 Rumble Pak did. Bot slots never rumble.
+- Switch it on or off with L on the multiplayer options screen, or with
+  Z + D-pad Down at any time, including in single player. On by default.
+
+**Bot personalities**
+- Every match deals the bots different personalities, so matches don't all
+  play the same:
+  - **Soldier:** the all-rounder.
+  - **Rusher:** charges in close.
+  - **Camper:** holds a spot and watches, keeps its distance, rarely chases.
+  - **Hunter:** remembers longer, follows every sound and keeps after its
+    target.
+- **Bots no longer get stuck walking on the spot.** A bot pushing into a wall
+  or a prop was jiggled back and forth, which the old stuck check didn't
+  catch; one Facility bot spent most of a match like that. Bots now check
+  every 3 seconds whether they have actually got anywhere. Facility, 4
+  players: 1 kill in 5 minutes before, 10 after.
+
+**Sound**
+- Every single-player level was recorded and measured: music and effects play
+  on all 20, with no clipping.
+- **Fewer clicks.** On a slow frame the sound buffer could run dry, which
+  dropped in 8 ms of digital silence (a click). The game now keeps one more
+  frame of sound queued. If the buffer still runs dry, the sound fades out and
+  back in instead of cutting. In a 4-player Facility match, dropouts went from
+  10 to 3, and the 3 left are soft.
+
+**PAL consoles**
+- A PAL GameCube now outputs PAL60 (EURGB60) in 480i and 480p, the same
+  60 Hz timing as NTSC, so the game, music and voices run at full speed on
+  PAL TVs.
+
+**Checked**
+- Multiplayer lighting was compared on all 11 multiplayer maps in 4-player
+  split-screen. No dark patches were found.
+
 ## Preview 27
 
 **End of the match**
