@@ -215,21 +215,91 @@ static f32 tile_height(StandTile *t) {
     return y / n;
 }
 
-// Links a bot found it could not cross (a ledge, a gap): skipped for a while.
-static StandTile *sBlockA[16], *sBlockB[16];
-static u32 sBlockUntil[16];
+// Links a bot found it could not cross (a ledge, a gap, a door that opens only
+// from the other side): shared by every bot and kept for the whole match, so no
+// bot goes back to the same dead end. (Blocks lasting 10 s had bots returning
+// to the same door again and again.)
+#define NAV_BLOCKS 64
+static StandTile *sBlockA[NAV_BLOCKS], *sBlockB[NAV_BLOCKS];
+static int sNumBlocks;
 static u32 sNavClock;
+static void *sBlockLevel; // the stand tiles of the match the blocks belong to
 static int nav_blocked(StandTile *a, StandTile *b) {
     int i;
-    for (i = 0; i < 16; i++) {
-        if (sBlockUntil[i] > sNavClock && sBlockA[i] == a && sBlockB[i] == b) return 1;
+    for (i = 0; i < sNumBlocks; i++) {
+        if (sBlockA[i] == a && sBlockB[i] == b) return 1;
     }
     return 0;
 }
 static void nav_block(StandTile *a, StandTile *b) {
     static int next;
-    sBlockA[next] = a; sBlockB[next] = b; sBlockUntil[next] = sNavClock + 600;
-    next = (next + 1) & 15;
+#ifdef GC_DEBUG
+    SYS_Report("NAVBLOCK %p -> %p %s (blocks %d)\n", a, b, nav_blocked(a, b) ? "again" : "new", sNumBlocks);
+#endif
+    if (nav_blocked(a, b)) return;
+    sBlockA[next] = a; sBlockB[next] = b;
+    next = (next + 1) % NAV_BLOCKS;
+    if (sNumBlocks < NAV_BLOCKS) sNumBlocks++;
+}
+
+// Locked doors. In multiplayer nobody carries keys, so a door with lock flags
+// (keyflags) never opens: the game itself refuses it (doorTestForInteract).
+// Path-finding treats them as walls, so bots never set off towards one.
+#define LOCKED_DOORS 48
+static f32 sLockX[LOCKED_DOORS], sLockY[LOCKED_DOORS], sLockZ[LOCKED_DOORS];
+static int sNumLocked;
+static u32 sLockScan; // sNavClock of the last scan
+#ifdef GC_DEBUG
+static int gc_door_dbg_once = 1;
+#endif
+static void scan_locked_doors(void) {
+    PropRecord *p;
+    int guard = 0;
+    sNumLocked = 0;
+    for (p = g_ActivePropsHead; p != NULL && guard < 3000; p = p->next, guard++) {
+        if (p->type != PROP_TYPE_DOOR || p->door == NULL) continue;
+        {
+            // the game's own rule (propdoorInteract): with no keys, a door opens
+            // if it has no lock flags, or - one-way locks - from one side only;
+            // a padlocked door never opens by hand
+            extern bool doorIsPadlockFree(DoorRecord *door);
+            DoorRecord *d = p->door;
+            int oneway = ((d->flags2 & PROPFLAG2_10000000) != 0) != ((d->flags2 & PROPFLAG2_08000000) != 0);
+            int locked = (d->keyflags != 0 && !oneway) || !doorIsPadlockFree(d);
+#ifdef GC_DEBUG
+            if (gc_door_dbg_once)
+                SYS_Report("DOOR at %.0f %.0f %.0f keys %x flags2 %08x padfree %d open %.2f -> %s\n", p->pos.x, p->pos.y, p->pos.z,
+                    (unsigned) d->keyflags, (unsigned) d->flags2, doorIsPadlockFree(d), d->openPosition, locked ? "LOCKED" : oneway ? "one-way" : "opens");
+#endif
+            if (!locked) continue; // one-way doors: the learned blocks cover the wrong side
+        }
+        if (sNumLocked >= LOCKED_DOORS) break;
+        sLockX[sNumLocked] = p->pos.x; sLockY[sNumLocked] = p->pos.y; sLockZ[sNumLocked] = p->pos.z;
+        sNumLocked++;
+    }
+#ifdef GC_DEBUG
+    gc_door_dbg_once = 0;
+    { static int last = -1; if (sNumLocked != last) { last = sNumLocked; SYS_Report("LOCKDOORS %d\n", sNumLocked); } }
+#endif
+}
+// does the step from (ax,az) to (bx,bz) at height y go through a locked door?
+static int through_locked_door(f32 ax, f32 ay, f32 az, f32 bx, f32 by, f32 bz) {
+    int i;
+    // tile centres are in the level's scaled units, door positions in world units
+    ax *= inv_level_scale; ay *= inv_level_scale; az *= inv_level_scale;
+    bx *= inv_level_scale; by *= inv_level_scale; bz *= inv_level_scale;
+    for (i = 0; i < sNumLocked; i++) {
+        f32 dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz, t, px, pz, ex, ez;
+        f32 y = (ay + by) * 0.5f;
+        if (fabsf(sLockY[i] - y) > 250.0f) continue; // another floor
+        t = l2 > 1.0f ? ((sLockX[i] - ax) * dx + (sLockZ[i] - az) * dz) / l2 : 0.0f;
+        if (t < 0.0f) t = 0.0f;
+        if (t > 1.0f) t = 1.0f;
+        px = ax + dx * t; pz = az + dz * t;
+        ex = sLockX[i] - px; ez = sLockZ[i] - pz;
+        if (ex * ex + ez * ez < 70.0f * 70.0f) return 1; // a door is ~120-200 wide
+    }
+    return 0;
 }
 
 static int nav_slot(StandTile *t, int insert) {
@@ -335,6 +405,13 @@ static void roam_collect(StandTile *start) {
             StandTile *nb = tile_link(t, i);
             if (nb == NULL || (u32) nb < 0x80000000u || (u32) nb >= 0x81800000u) continue;
             if (nav_slot(nb, 0) >= 0) continue;
+            if (sNumLocked) {
+                // places behind a locked door are no place to roam to
+                f32 ax, ay, az, bx, by, bz;
+                tile_centre(t, &ax, &ay, &az);
+                tile_centre(nb, &bx, &by, &bz);
+                if (through_locked_door(ax, ay, az, bx, by, bz)) continue;
+            }
             if (nav_slot(nb, 1) < 0) break;
             sRoam[sRoamN++] = nb;
         }
@@ -395,6 +472,7 @@ static int nav_step(StandTile *from, StandTile *goal, f32 fx, f32 fz, f32 gx, f3
             if (!link_walkable(t, i, nb)) continue;
             if (nav_blocked(t, nb)) continue;
             tile_centre(nb, &nx, &ny, &nz);
+            if (sNumLocked && through_locked_door(cx, cy, cz, nx, ny, nz)) continue;
             cost = sNavDist[cur] + sqrtf((nx - cx) * (nx - cx) + (nz - cz) * (nz - cz) + (ny - cy) * (ny - cy));
             slot = nav_slot(nb, 0);
             if (slot < 0) {
@@ -619,7 +697,9 @@ static void bot_game(int slot, struct Bot *b, BotPad *pad) {
         static StandTile *level;
         f32 rad;
         extern void bondviewGetCollisionRadius(PropRecord *, f32 *, f32 *, f32 *);
-        if (level != standTileStart) { level = standTileStart; memset(sWalkKey, 0, sizeof(sWalkKey)); memset(sBlockUntil, 0, sizeof(sBlockUntil)); sRoamLevel = NULL; }
+        if (level != standTileStart) { level = standTileStart; memset(sWalkKey, 0, sizeof(sWalkKey)); sNumBlocks = 0; sNumLocked = 0; sLockScan = sNavClock - 1000; sRoamLevel = NULL; }
+        // which doors are locked (rescanned every 5 s: a door's state can change)
+        if (sNavClock - sLockScan >= 300) { sLockScan = sNavClock; scan_locked_doors(); }
         if (sRoamLevel != standTileStart && me->prop->stan != NULL) { sRoamLevel = standTileStart; roam_collect(me->prop->stan); }
         bondviewGetCollisionRadius(me->prop, &rad, &sBotHeight, &sBotA30);
     }
