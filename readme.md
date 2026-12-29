@@ -52,7 +52,8 @@ C-buttons on the C-stick, Start).
   default).
 - **Z + D-pad Down:** rumble on or off (on by default).
 - **Multiplayer options screen:** X turns bots on or off, Y sets their
-  difficulty, L turns rumble on or off.
+  difficulty, D-pad left / right sets how many players are human (bots take
+  the slots after them), L turns rumble on or off.
 
 ## Building
 

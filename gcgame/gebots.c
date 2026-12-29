@@ -1417,6 +1417,17 @@ static void gc_bots_think_inner(void) {
         if (down & 0x0400) gc_bots_enabled ^= 1;          // PAD_BUTTON_X
         if (down & 0x0800) gc_bot_skill = (gc_bot_skill + 1) % 3; // PAD_BUTTON_Y
         if (down & 0x0040) { extern int gc_rumble_enabled; gc_rumble_enabled ^= 1; } // PAD_TRIGGER_L
+        {
+            // D-pad left / right: how many humans; the bots fill the rest
+            extern int gc_humans, gc_pads_connected(void);
+            extern s32 selected_num_players;
+            int most = gc_pads_connected();
+            if (selected_num_players > 0 && most > selected_num_players) most = selected_num_players;
+            if (down & 0x0002) gc_humans++;               // PAD_BUTTON_RIGHT
+            if (down & 0x0001) gc_humans--;               // PAD_BUTTON_LEFT
+            if (gc_humans > most) gc_humans = most;
+            if (gc_humans < 1) gc_humans = 1;
+        }
     }
     lastHeld = held;
 
@@ -1539,12 +1550,14 @@ void gc_bots_pad_hook(OSContPad *pads, u32 botmask) {
 // Text for the options screen
 const char *gc_bots_status_text(void) {
     static const char *skill[3] = { "EASY", "NORMAL", "HARD" };
-    static char buf[64];
+    static char buf[96];
     if (!gc_bots_enabled) {
         extern int gc_rumble_enabled;
         return gc_rumble_enabled ? "X: BOTS OFF\nL: RUMBLE ON\n" : "X: BOTS OFF\nL: RUMBLE OFF\n";
     }
-    extern int gc_rumble_enabled;
-    sprintf(buf, "X: BOTS ON   Y: %s\nL: RUMBLE %s\n", skill[gc_bot_skill], gc_rumble_enabled ? "ON" : "OFF");
+    extern int gc_rumble_enabled, gc_humans;
+    extern s32 selected_num_players;
+    int bots = selected_num_players - gc_humans;
+    sprintf(buf, "X: BOTS ON   Y: %s\nHUMANS < %d >  BOTS %d\nL: RUMBLE %s\n", skill[gc_bot_skill], gc_humans, bots < 0 ? 0 : bots, gc_rumble_enabled ? "ON" : "OFF");
     return buf;
 }

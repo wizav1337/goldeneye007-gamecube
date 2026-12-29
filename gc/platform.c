@@ -447,8 +447,23 @@ void (*gc_pad_hook)(OSContPad *pads) = NULL;
 // Bots (gcgame/gebots.c) play the ports that have no real controller.
 extern int gc_bots_enabled;
 extern void gc_bots_pad_hook(OSContPad *pads, u32 botmask);
+// How many of the players are human (set on the multiplayer options screen,
+// 1 by default). Humans are players 1..N, bots take the slots after them,
+// whatever controllers are plugged in.
+#ifndef GC_TEST_HUMANS
+#define GC_TEST_HUMANS 1
+#endif
+int gc_humans = GC_TEST_HUMANS;
 static u32 bot_mask(void) {
-    return gc_bots_enabled ? (~sPadMask & 0xE) : 0; // ports 2-4 only
+    int h = gc_humans < 1 ? 1 : gc_humans > 4 ? 4 : gc_humans;
+    return gc_bots_enabled ? (0xEu & ~((1u << h) - 1)) : 0; // ports 2-4 only
+}
+// Controllers plugged in (port 1 always counts): the most humans there can be.
+int gc_pads_connected(void) {
+    u32 m = sPadMask | 1;
+    int n = 0;
+    while (m) { n += m & 1; m >>= 1; }
+    return n;
 }
 // A port played by a bot: menus that wait for every player to confirm
 // (handicap, ...) must not wait for it.

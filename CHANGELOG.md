@@ -7,6 +7,15 @@ this list.
 
 ---
 
+## Preview 30
+
+- **Choose how many humans play.** Multiplayer starts as 1 human and 3 bots.
+  On the multiplayer options screen, D-pad left / right sets the number of
+  humans (up to the number of controllers plugged in), and the bots fill the
+  rest automatically: 2 humans means players 1–2 are human and 3–4 are bots,
+  3 humans means 1–3 are human and 4 is a bot. Lowering Players also
+  recounts the bots.
+
 ## Preview 29
 
 - **The intro runs at 60 fps again.** The steady-30 fps pacing from
