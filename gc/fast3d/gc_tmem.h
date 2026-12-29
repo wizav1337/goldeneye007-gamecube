@@ -80,8 +80,15 @@ static uint32_t gc_tmem_gen = 1; // bumped on every TMEM write
 static uint32_t m_gen, m_salt, m_base, m_tlut, m_hash; // last slow-path hash
 static inline void gc_tmem_put(uint32_t dst, const uint8_t *src, uint32_t n) {
     gc_tmem_gen++;
-    for (uint32_t i = 0; i < n; i++) {
-        gc_tmem[(dst + i) & 0xFFF] = src[i];
+    // block copies (split where TMEM wraps) instead of one masked byte at a time
+    dst &= 0xFFF;
+    if (n > 4096) n = 4096;
+    if (dst + n <= 4096) {
+        memcpy(&gc_tmem[dst], src, n);
+    } else {
+        uint32_t first = 4096 - dst;
+        memcpy(&gc_tmem[dst], src, first);
+        memcpy(&gc_tmem[0], src + first, n - first);
     }
 }
 
@@ -255,8 +262,8 @@ static inline void gc_px16(uint8_t *o, uint16_t c, bool ia16) {
 static uint8_t gc_tex_buf[64 * 1024 * 4 / 4];
 static uint32_t gc_fill_wlimit = 0xFFFFFFFFu; // texels from this column on read as 0 (see gc_tmem_decode)
 // Per-frame memo of image hashes (cleared by bumping the frame number).
-#define GC_HMEMO 512
-struct GcHashMemo { const uint8_t *src; uint32_t bytes, salt, frame, key, maxi; };
+#define GC_HMEMO 1024
+struct GcHashMemo { const uint8_t *src; uint32_t bytes, salt, frame, key, maxi, sig; };
 static struct GcHashMemo gc_hmemo[GC_HMEMO];
 static uint32_t gc_hmemo_frame = 1;
 
@@ -285,6 +292,9 @@ static uint32_t gc_hash_bytes(const uint8_t *src, uint32_t bytes, uint32_t key) 
 
 static bool gc_tmem_decode(const struct GcTile *t, uint32_t tlut_mode, uint32_t *pw, uint32_t *ph,
                            uint32_t *phash) {
+#ifdef GC_PERF_REPORT
+    extern uint32_t gc_last_slow; gc_last_slow = 0;
+#endif
     uint32_t w = ((uint32_t) (t->lrs - t->uls) >> 2) + 1;
     uint32_t h = ((uint32_t) (t->lrt - t->ult) >> 2) + 1;
     if (t->lrs < t->uls) w = 1;
@@ -361,7 +371,18 @@ static bool gc_tmem_decode(const struct GcTile *t, uint32_t tlut_mode, uint32_t 
                 // split-screen view, each model part): hash it once per frame.
                 uint32_t slot = ((uint32_t) (uintptr_t) src ^ bytes * 40503u ^ hsh) & (GC_HMEMO - 1);
                 struct GcHashMemo *m = &gc_hmemo[slot];
-                if (m->src == src && m->bytes == bytes && m->salt == hsh && m->frame == gc_hmemo_frame) {
+                // 8 words sampled across the picture: if the memory was refilled
+                // with another picture they differ. The memo then lasts across
+                // frames (re-hashing every texture in view 30 times a second
+                // took ~4 ms a frame in 4-player split-screen); a full re-hash
+                // every 128 frames stays as a safety net.
+                uint32_t sig = 0x811C9DC5u;
+                for (uint32_t q = 0; q < 8; q++) {
+                    uint32_t o = (bytes >= 4 ? (bytes - 4) * q / 7 : 0) & ~3u;
+                    sig = (sig ^ (src[o] << 24 | src[o + 1] << 16 | src[o + 2] << 8 | src[o + 3])) * 16777619u;
+                }
+                if (m->src == src && m->bytes == bytes && m->salt == hsh && m->sig == sig &&
+                    (uint32_t) (gc_hmemo_frame - m->frame) < 128u) {
                     key = m->key;
                     maxi = m->maxi;
                 } else {
@@ -373,12 +394,15 @@ static bool gc_tmem_decode(const struct GcTile *t, uint32_t tlut_mode, uint32_t 
                         for (uint32_t i = 0; i < bytes; i++) if (src[i] > mx) mx = src[i];
                         maxi = mx;
                     }
-                    m->src = src; m->bytes = bytes; m->salt = hsh; m->frame = gc_hmemo_frame; m->key = key; m->maxi = maxi;
+                    m->src = src; m->bytes = bytes; m->salt = hsh; m->frame = gc_hmemo_frame; m->key = key; m->maxi = maxi; m->sig = sig;
                 }
             }
             if (t->fmt == G_IM_FMT_CI || (t->siz == 2 && tlut_mode != G_TT_NONE)) {
                 uint32_t pa = 0x800 + (t->siz == 0 ? t->palette * 32u : 0);
-                const struct GcLoad *pal = gc_find_load(pa, t->siz == 0 ? 32 : 512);
+                // only the colours the picture uses must have been loaded: the
+                // game often loads a short palette, and asking for all 256
+                // colours sent most CI textures down the slow path
+                const struct GcLoad *pal = gc_find_load(pa, t->siz == 0 ? 32 : (maxi + 1) * 2);
                 if (!pal || !pal->src) {
                     goto slow;
                 }
@@ -389,9 +413,27 @@ static bool gc_tmem_decode(const struct GcTile *t, uint32_t tlut_mode, uint32_t 
                     // leaves the rest of TMEM holding stale colours.
                     const uint8_t *pp = pal->src + (pa - pal->dst);
                     uint32_t pn = t->siz == 0 ? 32 : (maxi + 1) * 2;
-                    for (uint32_t i = 0; i + 4 <= pn; i += 4) {
-                        key = (key ^ (pp[i] << 24 | pp[i + 1] << 16 | pp[i + 2] << 8 | pp[i + 3])) * 16777619u;
+                    // palettes are memoised like pictures (sampled words + a
+                    // full re-hash every 128 frames)
+                    static struct { const uint8_t *pp; uint32_t pn, sig, frame, h; } pm[256];
+                    uint32_t psig = 0x811C9DC5u, ph;
+                    for (uint32_t q = 0; q < 4; q++) {
+                        uint32_t o = (pn >= 4 ? (pn - 4) * q / 3 : 0) & ~3u;
+                        psig = (psig ^ (pp[o] << 24 | pp[o + 1] << 16 | pp[o + 2] << 8 | pp[o + 3])) * 16777619u;
                     }
+                    {
+                        uint32_t ps = ((uint32_t) (uintptr_t) pp >> 5 ^ pn * 40503u) & 255;
+                        if (pm[ps].pp == pp && pm[ps].pn == pn && pm[ps].sig == psig && (uint32_t) (gc_hmemo_frame - pm[ps].frame) < 128u) {
+                            ph = pm[ps].h;
+                        } else {
+                            ph = 0x811C9DC5u;
+                            for (uint32_t i = 0; i + 4 <= pn; i += 4) {
+                                ph = (ph ^ (pp[i] << 24 | pp[i + 1] << 16 | pp[i + 2] << 8 | pp[i + 3])) * 16777619u;
+                            }
+                            pm[ps].pp = pp; pm[ps].pn = pn; pm[ps].sig = psig; pm[ps].frame = gc_hmemo_frame; pm[ps].h = ph;
+                        }
+                    }
+                    key = (key ^ ph) * 16777619u;
                 }
                 key ^= ia_tlut ? 0x9E3779B9u : 0;
             }
@@ -403,8 +445,19 @@ static bool gc_tmem_decode(const struct GcTile *t, uint32_t tlut_mode, uint32_t 
         }
     }
 slow:
+#ifdef GC_PERF_REPORT
+    { extern uint32_t gc_last_slow; gc_last_slow = 1; }
+#endif
 #ifdef GC_DEBUG
     { extern uint32_t gc_tm_slow; gc_tm_slow++; }
+    {
+        extern void SYS_Report(const char *, ...); static uint32_t seen[48]; static int ns;
+        uint32_t bytes = (h - 1) * pitch + gc_bytes_for(w_tile, t->siz);
+        const struct GcLoad *img = gc_find_load(base, bytes);
+        uint32_t k = t->fmt << 28 | t->siz << 26 | w << 13 | h;
+        int f = 0; for (int q = 0; q < ns; q++) if (seen[q] == k) f = 1;
+        if (!f && ns < 48) { seen[ns++] = k; SYS_Report("TMSLOW fmt %u siz %u %ux%u wt %u pitch %u tmem %u loads %d img %s src %s\n", t->fmt, t->siz, w, h, w_tile, pitch, base, gc_nloads, img ? "found" : "none", img && img->src ? "ok" : "null"); }
+    }
 #endif
     {
         // TMEM untouched since the same tile was last hashed: same answer

@@ -131,8 +131,23 @@ void gc_present(void)
         // managed a frame within one field); here frames often alternated
         // between 1 and 2 fields, a visible judder. A steady 30 is smoother.
         static uint32_t last_shown;
-        while ((uint32_t) (retrace_count - last_shown) < GC_MIN_FIELDS)
+#ifdef GC_PERF_REPORT
+        // headroom: how long each frame waits for its retrace (more = spare CPU)
+        extern void SYS_Report(const char *, ...);
+        static uint32_t n, late, waits;
+        uint32_t w = 0;
+        if ((uint32_t) (retrace_count - last_shown) > GC_MIN_FIELDS) late++;
+#endif
+        while ((uint32_t) (retrace_count - last_shown) < GC_MIN_FIELDS) {
             VIDEO_WaitVSync();
+#ifdef GC_PERF_REPORT
+            w++;
+#endif
+        }
+#ifdef GC_PERF_REPORT
+        waits += w;
+        if (++n == 300) { SYS_Report("PACE frames %u late %u (missed 30fps) idle-fields %u\n", n, late, waits); n = late = waits = 0; }
+#endif
         last_shown = retrace_count;
     }
     VIDEO_SetNextFramebuffer(framebuffer[fb]);

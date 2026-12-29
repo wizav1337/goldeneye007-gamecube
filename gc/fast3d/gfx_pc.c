@@ -221,6 +221,7 @@ static uint32_t gfx_hash_texture(const uint8_t *data, uint32_t size) {
 #include <time.h>
 #ifdef GC_PERF_REPORT
 uint32_t gPerfGfx, gPerfWait, gPerfVsync, gPerfTris, gPerfDraws;
+uint64_t gc_decode_ticks, gc_decode_slow_ticks; uint32_t gc_last_slow;
 #include "../gc_perf.h"
 #endif
 
@@ -700,7 +701,15 @@ static void import_texture_ge(int tile) {
         const struct GcTile *t = &gc_tiles[(gc_tex_tile + tile) & 7];
         uint32_t w, h, hsh;
         uint32_t tlut = rdp.other_mode_h & (3U << G_MDSFT_TEXTLUT);
+#ifdef GC_PERF_REPORT
+        extern uint64_t gc_ticks(void);
+        uint64_t td0 = gc_ticks();
+#endif
         gc_tmem_decode(t, tlut, &w, &h, &hsh);
+#ifdef GC_PERF_REPORT
+        { extern uint64_t gc_decode_ticks, gc_decode_slow_ticks; extern uint32_t gc_last_slow;
+          uint64_t dd = gc_ticks() - td0; gc_decode_ticks += dd; if (gc_last_slow) gc_decode_slow_ticks += dd; }
+#endif
 #ifdef GC_DBGFIRE
         if ((t->fmt == 0 && t->siz == 2 && w == 56) || (t->fmt == 3 && t->siz == 1 && w == 56)) { static int n; if (n++ < 6) SYS_Report("FIRETEX tile %d gc %d fmt %u siz %u %ux%u tmem %u line %u ms %u mt %u cms %u cmt %u shs %u sht %u uls %u lrs %u pal %u tlut %u\n", tile, (gc_tex_tile + tile) & 7, t->fmt, t->siz, w, h, t->tmem, t->line, t->masks, t->maskt, t->cms, t->cmt, t->shifts, t->shiftt, t->uls, t->lrs, t->palette, tlut >> 14); }
 #endif
@@ -1169,7 +1178,20 @@ static void gfx_sp_vertex(size_t n_vertices, size_t dest_index, const Vtx *verti
 
 float gc_fz[2]; int gc_fognone; int gc_trace_cmds; int gc_vtx_log; int gc_dbg_fog[2]; float gc_dbg_fogz[2] = {1e9f, -1e9f};
 int gc_dbg_tris, gc_dbg_rects, gc_dbg_cmds, gc_dbg_unk, gc_dbg_cull; float gc_dbg_v[8]; float gc_dbg_vp[4]; int gc_dbg_drawn; float gc_dbg_p[6]; float gc_dbg_sc[4]; float gc_dbg_wmin = 1e30f, gc_dbg_wmax = -1e30f;
+#ifdef GC_PERF_REPORT
+uint64_t gc_tri_ticks;
+static void gfx_sp_tri1_body(uint8_t vtx1_idx, uint8_t vtx2_idx, uint8_t vtx3_idx);
+static void gfx_sp_tri1(uint8_t a, uint8_t b, uint8_t c) {
+    extern uint64_t gc_ticks(void);
+    extern uint64_t gc_import_ticks;
+    uint64_t t0 = gc_ticks(), i0 = gc_import_ticks;
+    gfx_sp_tri1_body(a, b, c);
+    gc_tri_ticks += (gc_ticks() - t0) - (gc_import_ticks - i0); // texture imports counted apart
+}
+static void gfx_sp_tri1_body(uint8_t vtx1_idx, uint8_t vtx2_idx, uint8_t vtx3_idx) {
+#else
 static void gfx_sp_tri1(uint8_t vtx1_idx, uint8_t vtx2_idx, uint8_t vtx3_idx) {
+#endif
 #ifdef GC_DEBUG
     gc_dbg_tris++;
 #endif
