@@ -439,6 +439,30 @@ static void roam_collect(StandTile *start) {
     }
     nav_reset();
 }
+// Shared map memory, so bots spread over the whole map: the map is cut into
+// 800-unit areas, each holding when any player was last there, when shots
+// were last fired there, and which bot is heading there now.
+#define AREA_N 512
+#define AREA_SIZE 800.0f
+static u32 sAreaSeen[4][AREA_N], sAreaShot[AREA_N]; // seen: per bot, its own exploring
+static s8 sAreaHeading[AREA_N];   // bot slot heading there + 1, or 0
+static int sCurBotSlot;           // the bot being run now
+static StandTile *sAreaLevel;
+static int area_of(f32 x, f32 z) {
+    s32 cx = (s32) floorf(x / AREA_SIZE), cz = (s32) floorf(z / AREA_SIZE);
+    return (int) ((u32) (cx * 73856093 ^ cz * 19349663) % AREA_N);
+}
+static void area_reset_if_new_level(void) {
+    if (sAreaLevel != standTileStart) {
+        sAreaLevel = standTileStart;
+        memset(sAreaSeen, 0, sizeof(sAreaSeen));
+        memset(sAreaShot, 0, sizeof(sAreaShot));
+        memset(sAreaHeading, 0, sizeof(sAreaHeading));
+    }
+}
+static void area_mark_seen(int slot, f32 x, f32 z) { sAreaSeen[slot & 3][area_of(x, z)] = sNavClock | 1; }
+static void area_mark_shot(f32 x, f32 z) { sAreaShot[area_of(x, z)] = sNavClock | 1; }
+
 // A roam goal: a random reachable tile, preferring ones well away from here
 // (and from where the bot came from) so routes across the map get used.
 static StandTile *roam_pick(f32 mx, f32 mz, f32 *ox, f32 *oz) {
@@ -446,16 +470,52 @@ static StandTile *roam_pick(f32 mx, f32 mz, f32 *ox, f32 *oz) {
     f32 bestscore = -1.0f;
     int k;
     if (sRoamN == 0) return NULL;
-    for (k = 0; k < 6; k++) {
+    int besta = -1;
+    for (k = 0; k < 14; k++) {
         StandTile *t = sRoam[rnd() % sRoamN];
-        f32 x, y, z, dx, dz, d, score;
+        f32 x, y, z, dx, dz, d, score, stale, shot;
+        int a;
         tile_centre(t, &x, &y, &z);
         x *= inv_level_scale; z *= inv_level_scale;
         dx = x - mx; dz = z - mz;
         d = sqrtf(dx * dx + dz * dz);
-        // far, but not always the farthest: a little randomness keeps bots apart
-        score = (d > 3500.0f ? 3500.0f : d) + rndf() * 900.0f;
-        if (score > bestscore) { bestscore = score; best = t; *ox = x; *oz = z; }
+        a = area_of(x, z);
+        // places this bot hasn't been for a while come first (up to 40 s),
+        // so over a match it gets round the whole map (only its own visits
+        // count: where the others are is where the fights are) ...
+        stale = sAreaSeen[sCurBotSlot & 3][a] ? (f32) (sNavClock - sAreaSeen[sCurBotSlot & 3][a]) : 2400.0f;
+        if (stale > 2400.0f) stale = 2400.0f;
+        score = stale * 0.8f;
+        // ... but not too far off: a fight is never more than a short walk
+        score += (d > 2500.0f ? 2500.0f - (d - 2500.0f) * 0.5f : d) * 0.6f;
+        // shots fired there lately: go and join in (fading over 15 s)
+        {
+            // (the area itself and the ones around it: a fight spreads)
+            int ox2, oz2;
+            s32 cx = (s32) floorf(x / AREA_SIZE), cz = (s32) floorf(z / AREA_SIZE);
+            f32 hot = 0.0f;
+            for (ox2 = -1; ox2 <= 1; ox2++) {
+                for (oz2 = -1; oz2 <= 1; oz2++) {
+                    int a2 = area_of((cx + ox2) * AREA_SIZE + 1.0f, (cz + oz2) * AREA_SIZE + 1.0f);
+                    if (sAreaShot[a2] && sNavClock - sAreaShot[a2] < 900) {
+                        shot = (f32) (900 - (sNavClock - sAreaShot[a2]));
+                        if (ox2 || oz2) shot *= 0.6f;
+                        if (shot > hot) hot = shot;
+                    }
+                }
+            }
+            score += hot * 4.0f;
+        }
+        // another bot is already on its way there: go somewhere else
+        if (sAreaHeading[a] && sAreaHeading[a] != sCurBotSlot + 1) score -= 900.0f;
+        if (d < 600.0f) score -= 3000.0f; // not right here
+        score += rndf() * 600.0f;
+        if (score > bestscore) { bestscore = score; best = t; besta = a; *ox = x; *oz = z; }
+    }
+    if (besta >= 0) {
+        int a;
+        for (a = 0; a < AREA_N; a++) if (sAreaHeading[a] == sCurBotSlot + 1) sAreaHeading[a] = 0;
+        sAreaHeading[besta] = (s8) (sCurBotSlot + 1);
     }
     return best;
 }
@@ -636,7 +696,7 @@ static int bot_armed(int slot) {
 // a weapon a bot failed to reach (on a ledge it can't climb): left alone a while
 static PropRecord *sSkipWeapon[4];
 static u32 sSkipWeaponUntil[4];
-static int sCurBotSlot;
+// (sCurBotSlot is declared with the area memory, above)
 static PropRecord *nearest_weapon(f32 x, f32 y, f32 z) {
     PropRecord *p, *best = NULL;
     f32 bd = 1e30f;
@@ -1016,6 +1076,12 @@ extern int sprintf(char *, const char *, ...);
                         b->mem_ticks = 60 * 10;
                     }
                 }
+                // alone too long (15 s without a sight of anyone): no more
+                // exploring, head for where someone was last seen
+                if (b->mem_ticks <= 0 && tgt != NULL && b->unseen_ticks > 60 * 15 && (b->unseen_ticks % (60 * 5)) == 0) {
+                    b->mem_stan = tgt->prop->stan; b->mem_x = tgt->prop->pos.x; b->mem_z = tgt->prop->pos.z;
+                    b->mem_ticks = 60 * 8;
+                }
                 if (b->mem_ticks > 0 && b->mem_stan != NULL) {
                     gstan = b->mem_stan; ggx = b->mem_x; ggz = b->mem_z;
                 } else {
@@ -1357,6 +1423,7 @@ extern int sprintf(char *, const char *, ...);
                 b->fire_frames--;
                 if ((b->fire_frames & 3) != 0) {
                     pad->button |= BTN_Z;
+                    area_mark_shot(mx, mz); // others can hear this
 #ifdef GC_DEBUG
                     b->dbg_fire++;
 #endif
@@ -1392,6 +1459,17 @@ int gc_dbg_deaths;
 static void gc_bots_think_inner(void) {
     int s;
     sNavClock++;
+    if (g_StageNum != LEVELID_TITLE && getPlayerCount() >= 2) {
+        // everyone's whereabouts, for the shared map memory
+        int q;
+        area_reset_if_new_level();
+        if ((sNavClock & 7) == 0) {
+            for (q = 1; q < getPlayerCount(); q++) {
+                struct player *pl = g_playerPointers[q];
+                if ((sBotMask >> q) & 1 && pl != NULL && pl->prop != NULL && alive(pl)) area_mark_seen(q, pl->prop->pos.x, pl->prop->pos.z);
+            }
+        }
+    }
 #ifdef GC_DEBUG
     {
         static u32 memtick;

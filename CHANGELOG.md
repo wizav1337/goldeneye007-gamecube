@@ -7,6 +7,21 @@ this list.
 
 ---
 
+## Preview 31
+
+**Bots spread over the whole map, and still find the fight**
+- Each bot remembers which parts of the map it has been to lately (the map is
+  cut into 800-unit areas) and prefers places it hasn't been, so on big maps
+  like Archives they stop circling one corner. Two bots no longer head for
+  the same place.
+- Gunfire draws bots in: shots mark the area (and the ones around it) for
+  15 seconds, and roaming bots head for it.
+- A bot that hasn't seen anyone for 15 seconds stops exploring and heads for
+  where someone was.
+- Archives, 4 players, two 5-minute runs each: the 3 busiest areas fell from
+  21–24% of the bots' time to 18–20%, with the same kills (7.5 per match on
+  average).
+
 ## Preview 30
 
 - **Choose how many humans play.** Multiplayer starts as 1 human and 3 bots.
