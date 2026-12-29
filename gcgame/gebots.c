@@ -607,11 +607,15 @@ static int bot_armed(int slot) {
     extern s32 get_cur_playernum(void);
     extern void set_cur_player(s32);
     extern s32 getCurrentPlayerWeaponId(s32);
-    s32 prev = get_cur_playernum(), w;
+    extern s32 bondwalkItemHasAmmo(ITEM_IDS item);
+    s32 prev = get_cur_playernum(), w, ammo;
     set_cur_player(slot);
     w = getCurrentPlayerWeaponId(0); // GUNRIGHT is 0
+    // a gun with no ammo left is no weapon: go and find another one (picking
+    // a weapon up also gives its ammo) instead of chasing people with it
+    ammo = w > ITEM_FIST ? bondwalkItemHasAmmo((ITEM_IDS) w) : 0;
     set_cur_player(prev);
-    return w > ITEM_FIST; // fists ("slappers") are what everyone starts with
+    return w > ITEM_FIST && ammo; // fists ("slappers") are what everyone starts with
 }
 
 // The nearest weapon lying on the floor.
