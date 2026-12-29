@@ -144,14 +144,19 @@ void gc_present(void)
         // managed a frame within one field); here frames often alternated
         // between 1 and 2 fields, a visible judder. A steady 30 is smoother.
         static uint32_t last_shown;
+        // Only in a level, though: the intro (Rare logo, gun barrel, title)
+        // and the menus run as fast as the game draws them, 60 fps as on
+        // the N64, so they play at their proper speed.
+        extern int32_t g_StageNum;
+        uint32_t min_fields = (g_StageNum == 90 /* LEVELID_TITLE */) ? 1 : GC_MIN_FIELDS;
 #ifdef GC_PERF_REPORT
         // headroom: how long each frame waits for its retrace (more = spare CPU)
         extern void SYS_Report(const char *, ...);
         static uint32_t n, late, waits;
         uint32_t w = 0;
-        if ((uint32_t) (retrace_count - last_shown) > GC_MIN_FIELDS) late++;
+        if ((uint32_t) (retrace_count - last_shown) > min_fields) late++;
 #endif
-        while ((uint32_t) (retrace_count - last_shown) < GC_MIN_FIELDS) {
+        while ((uint32_t) (retrace_count - last_shown) < min_fields) {
             VIDEO_WaitVSync();
 #ifdef GC_PERF_REPORT
             w++;

@@ -7,6 +7,13 @@ this list.
 
 ---
 
+## Preview 29
+
+- **The intro runs at 60 fps again.** The steady-30 fps pacing from
+  preview 24 also slowed the intro (Rare logo, gun barrel, title screen) and
+  the menus. Now it applies only inside levels; the intro and menus run at
+  60 fps, as on the N64.
+
 ## Preview 28
 
 **Rumble**
