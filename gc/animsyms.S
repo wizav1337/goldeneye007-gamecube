@@ -1,0 +1,349 @@
+/* &ANIM_DATA_x = offset of the record in the animation_data segment (linked at 0 on N64). */
+.global ANIM_DATA_empty
+.set ANIM_DATA_empty, 0x0
+.global ANIM_DATA_idle
+.set ANIM_DATA_idle, 0x1c
+.global ANIM_DATA_fire_standing
+.set ANIM_DATA_fire_standing, 0x144
+.global ANIM_DATA_fire_standing_fast
+.set ANIM_DATA_fire_standing_fast, 0x214
+.global ANIM_DATA_fire_hip
+.set ANIM_DATA_fire_hip, 0x318
+.global ANIM_DATA_fire_shoulder_left
+.set ANIM_DATA_fire_shoulder_left, 0x3c4
+.global ANIM_DATA_fire_turn_right1
+.set ANIM_DATA_fire_turn_right1, 0x610
+.global ANIM_DATA_fire_turn_right2
+.set ANIM_DATA_fire_turn_right2, 0x814
+.global ANIM_DATA_fire_kneel_right_leg
+.set ANIM_DATA_fire_kneel_right_leg, 0x990
+.global ANIM_DATA_fire_kneel_left_leg
+.set ANIM_DATA_fire_kneel_left_leg, 0xb84
+.global ANIM_DATA_fire_kneel_left
+.set ANIM_DATA_fire_kneel_left, 0xdb4
+.global ANIM_DATA_fire_kneel_right
+.set ANIM_DATA_fire_kneel_right, 0x1028
+.global ANIM_DATA_fire_roll_left
+.set ANIM_DATA_fire_roll_left, 0x1334
+.global ANIM_DATA_fire_roll_right1
+.set ANIM_DATA_fire_roll_right1, 0x1578
+.global ANIM_DATA_fire_roll_left_fast
+.set ANIM_DATA_fire_roll_left_fast, 0x17b4
+.global ANIM_DATA_hit_left_shoulder
+.set ANIM_DATA_hit_left_shoulder, 0x186c
+.global ANIM_DATA_hit_right_shoulder
+.set ANIM_DATA_hit_right_shoulder, 0x1984
+.global ANIM_DATA_hit_left_arm
+.set ANIM_DATA_hit_left_arm, 0x1a6c
+.global ANIM_DATA_hit_right_arm
+.set ANIM_DATA_hit_right_arm, 0x1b54
+.global ANIM_DATA_hit_left_hand
+.set ANIM_DATA_hit_left_hand, 0x1c9c
+.global ANIM_DATA_hit_right_hand
+.set ANIM_DATA_hit_right_hand, 0x1e40
+.global ANIM_DATA_hit_left_leg
+.set ANIM_DATA_hit_left_leg, 0x1f84
+.global ANIM_DATA_hit_right_leg
+.set ANIM_DATA_hit_right_leg, 0x2134
+.global ANIM_DATA_death_genitalia
+.set ANIM_DATA_death_genitalia, 0x282c
+.global ANIM_DATA_hit_neck
+.set ANIM_DATA_hit_neck, 0x299c
+.global ANIM_DATA_death_neck
+.set ANIM_DATA_death_neck, 0x2e64
+.global ANIM_DATA_death_stagger_back_to_wall
+.set ANIM_DATA_death_stagger_back_to_wall, 0x2f94
+.global ANIM_DATA_death_forward_face_down
+.set ANIM_DATA_death_forward_face_down, 0x30b8
+.global ANIM_DATA_death_forward_spin_face_up
+.set ANIM_DATA_death_forward_spin_face_up, 0x31dc
+.global ANIM_DATA_death_backward_fall_face_up1
+.set ANIM_DATA_death_backward_fall_face_up1, 0x32c8
+.global ANIM_DATA_death_backward_spin_face_down_right
+.set ANIM_DATA_death_backward_spin_face_down_right, 0x33ac
+.global ANIM_DATA_death_backward_spin_face_up_right
+.set ANIM_DATA_death_backward_spin_face_up_right, 0x34d4
+.global ANIM_DATA_death_backward_spin_face_down_left
+.set ANIM_DATA_death_backward_spin_face_down_left, 0x35c8
+.global ANIM_DATA_death_backward_spin_face_up_left
+.set ANIM_DATA_death_backward_spin_face_up_left, 0x36d8
+.global ANIM_DATA_death_forward_face_down_hard
+.set ANIM_DATA_death_forward_face_down_hard, 0x384c
+.global ANIM_DATA_death_forward_face_down_soft
+.set ANIM_DATA_death_forward_face_down_soft, 0x39c0
+.global ANIM_DATA_death_fetal_position_right
+.set ANIM_DATA_death_fetal_position_right, 0x3af0
+.global ANIM_DATA_death_fetal_position_left
+.set ANIM_DATA_death_fetal_position_left, 0x3c10
+.global ANIM_DATA_death_backward_fall_face_up2
+.set ANIM_DATA_death_backward_fall_face_up2, 0x3d04
+.global ANIM_DATA_side_step_left
+.set ANIM_DATA_side_step_left, 0x3d9c
+.global ANIM_DATA_fire_roll_right2
+.set ANIM_DATA_fire_roll_right2, 0x3fa0
+.global ANIM_DATA_walking
+.set ANIM_DATA_walking, 0x4018
+.global ANIM_DATA_sprinting
+.set ANIM_DATA_sprinting, 0x4070
+.global ANIM_DATA_running
+.set ANIM_DATA_running, 0x40d4
+.global ANIM_DATA_bond_eye_walk
+.set ANIM_DATA_bond_eye_walk, 0x4144
+.global ANIM_DATA_bond_eye_fire
+.set ANIM_DATA_bond_eye_fire, 0x4298
+.global ANIM_DATA_bond_watch
+.set ANIM_DATA_bond_watch, 0x42c8
+.global ANIM_DATA_surrendering_armed
+.set ANIM_DATA_surrendering_armed, 0x4384
+.global ANIM_DATA_surrendering_armed_drop_weapon
+.set ANIM_DATA_surrendering_armed_drop_weapon, 0x4504
+.global ANIM_DATA_fire_walking
+.set ANIM_DATA_fire_walking, 0x4574
+.global ANIM_DATA_fire_running
+.set ANIM_DATA_fire_running, 0x45cc
+.global ANIM_DATA_fire_jump_to_side_left
+.set ANIM_DATA_fire_jump_to_side_left, 0x47bc
+.global ANIM_DATA_fire_jump_to_side_right
+.set ANIM_DATA_fire_jump_to_side_right, 0x4a40
+.global ANIM_DATA_hit_butt_long
+.set ANIM_DATA_hit_butt_long, 0x4ce0
+.global ANIM_DATA_hit_butt_short
+.set ANIM_DATA_hit_butt_short, 0x4f14
+.global ANIM_DATA_death_head
+.set ANIM_DATA_death_head, 0x51c4
+.global ANIM_DATA_death_left_leg
+.set ANIM_DATA_death_left_leg, 0x540c
+.global ANIM_DATA_slide_right
+.set ANIM_DATA_slide_right, 0x54a0
+.global ANIM_DATA_slide_left
+.set ANIM_DATA_slide_left, 0x5554
+.global ANIM_DATA_jump_backwards
+.set ANIM_DATA_jump_backwards, 0x5684
+.global ANIM_DATA_extending_left_hand
+.set ANIM_DATA_extending_left_hand, 0x5744
+.global ANIM_DATA_fire_throw_grenade
+.set ANIM_DATA_fire_throw_grenade, 0x5964
+.global ANIM_DATA_spotting_bond
+.set ANIM_DATA_spotting_bond, 0x5d10
+.global ANIM_DATA_look_around
+.set ANIM_DATA_look_around, 0x5ef0
+.global ANIM_DATA_fire_standing_one_handed_weapon
+.set ANIM_DATA_fire_standing_one_handed_weapon, 0x60d4
+.global ANIM_DATA_fire_standing_draw_one_handed_weapon_fast
+.set ANIM_DATA_fire_standing_draw_one_handed_weapon_fast, 0x6254
+.global ANIM_DATA_fire_standing_draw_one_handed_weapon_slow
+.set ANIM_DATA_fire_standing_draw_one_handed_weapon_slow, 0x637c
+.global ANIM_DATA_fire_hip_one_handed_weapon_fast
+.set ANIM_DATA_fire_hip_one_handed_weapon_fast, 0x6484
+.global ANIM_DATA_fire_hip_one_handed_weapon_slow
+.set ANIM_DATA_fire_hip_one_handed_weapon_slow, 0x6554
+.global ANIM_DATA_fire_hip_forward_one_handed_weapon
+.set ANIM_DATA_fire_hip_forward_one_handed_weapon, 0x6644
+.global ANIM_DATA_fire_standing_right_one_handed_weapon
+.set ANIM_DATA_fire_standing_right_one_handed_weapon, 0x6738
+.global ANIM_DATA_fire_step_right_one_handed_weapon
+.set ANIM_DATA_fire_step_right_one_handed_weapon, 0x6808
+.global ANIM_DATA_fire_standing_left_one_handed_weapon_slow
+.set ANIM_DATA_fire_standing_left_one_handed_weapon_slow, 0x694c
+.global ANIM_DATA_fire_standing_left_one_handed_weapon_fast
+.set ANIM_DATA_fire_standing_left_one_handed_weapon_fast, 0x6a18
+.global ANIM_DATA_fire_kneel_forward_one_handed_weapon_slow
+.set ANIM_DATA_fire_kneel_forward_one_handed_weapon_slow, 0x6c18
+.global ANIM_DATA_fire_kneel_forward_one_handed_weapon_fast
+.set ANIM_DATA_fire_kneel_forward_one_handed_weapon_fast, 0x6d50
+.global ANIM_DATA_fire_kneel_right_one_handed_weapon_slow
+.set ANIM_DATA_fire_kneel_right_one_handed_weapon_slow, 0x6f08
+.global ANIM_DATA_fire_kneel_right_one_handed_weapon_fast
+.set ANIM_DATA_fire_kneel_right_one_handed_weapon_fast, 0x700c
+.global ANIM_DATA_fire_kneel_left_one_handed_weapon_slow
+.set ANIM_DATA_fire_kneel_left_one_handed_weapon_slow, 0x71d0
+.global ANIM_DATA_fire_kneel_left_one_handed_weapon_fast
+.set ANIM_DATA_fire_kneel_left_one_handed_weapon_fast, 0x7304
+.global ANIM_DATA_fire_kneel_left_one_handed_weapon
+.set ANIM_DATA_fire_kneel_left_one_handed_weapon, 0x7430
+.global ANIM_DATA_aim_walking_one_handed_weapon
+.set ANIM_DATA_aim_walking_one_handed_weapon, 0x74a4
+.global ANIM_DATA_aim_walking_left_one_handed_weapon
+.set ANIM_DATA_aim_walking_left_one_handed_weapon, 0x7514
+.global ANIM_DATA_aim_walking_right_one_handed_weapon
+.set ANIM_DATA_aim_walking_right_one_handed_weapon, 0x7588
+.global ANIM_DATA_aim_running_one_handed_weapon
+.set ANIM_DATA_aim_running_one_handed_weapon, 0x75ec
+.global ANIM_DATA_aim_running_right_one_handed_weapon
+.set ANIM_DATA_aim_running_right_one_handed_weapon, 0x7650
+.global ANIM_DATA_aim_running_left_one_handed_weapon
+.set ANIM_DATA_aim_running_left_one_handed_weapon, 0x76b8
+.global ANIM_DATA_aim_sprinting_one_handed_weapon
+.set ANIM_DATA_aim_sprinting_one_handed_weapon, 0x7714
+.global ANIM_DATA_running_one_handed_weapon
+.set ANIM_DATA_running_one_handed_weapon, 0x777c
+.global ANIM_DATA_sprinting_one_handed_weapon
+.set ANIM_DATA_sprinting_one_handed_weapon, 0x77d4
+.global ANIM_DATA_draw_one_handed_weapon_and_look_around
+.set ANIM_DATA_draw_one_handed_weapon_and_look_around, 0x78c8
+.global ANIM_DATA_draw_one_handed_weapon_and_stand_up
+.set ANIM_DATA_draw_one_handed_weapon_and_stand_up, 0x7aa8
+.global ANIM_DATA_aim_one_handed_weapon_left_right
+.set ANIM_DATA_aim_one_handed_weapon_left_right, 0x7c4c
+.global ANIM_DATA_cock_one_handed_weapon_and_turn_around
+.set ANIM_DATA_cock_one_handed_weapon_and_turn_around, 0x7d04
+.global ANIM_DATA_holster_one_handed_weapon_and_cross_arms
+.set ANIM_DATA_holster_one_handed_weapon_and_cross_arms, 0x7dd8
+.global ANIM_DATA_cock_one_handed_weapon_turn_around_and_stand_up
+.set ANIM_DATA_cock_one_handed_weapon_turn_around_and_stand_up, 0x7f0c
+.global ANIM_DATA_draw_one_handed_weapon_and_turn_around
+.set ANIM_DATA_draw_one_handed_weapon_and_turn_around, 0x7fb4
+.global ANIM_DATA_step_forward_and_hold_one_handed_weapon
+.set ANIM_DATA_step_forward_and_hold_one_handed_weapon, 0x8080
+.global ANIM_DATA_holster_one_handed_weapon_and_adjust_suit
+.set ANIM_DATA_holster_one_handed_weapon_and_adjust_suit, 0x8164
+.global ANIM_DATA_idle_unarmed
+.set ANIM_DATA_idle_unarmed, 0x8194
+.global ANIM_DATA_walking_unarmed
+.set ANIM_DATA_walking_unarmed, 0x8204
+.global ANIM_DATA_fire_walking_dual_wield
+.set ANIM_DATA_fire_walking_dual_wield, 0x8274
+.global ANIM_DATA_fire_walking_dual_wield_hands_crossed
+.set ANIM_DATA_fire_walking_dual_wield_hands_crossed, 0x82e0
+.global ANIM_DATA_fire_running_dual_wield
+.set ANIM_DATA_fire_running_dual_wield, 0x8340
+.global ANIM_DATA_fire_running_dual_wield_hands_crossed
+.set ANIM_DATA_fire_running_dual_wield_hands_crossed, 0x83a4
+.global ANIM_DATA_fire_sprinting_dual_wield
+.set ANIM_DATA_fire_sprinting_dual_wield, 0x8404
+.global ANIM_DATA_fire_sprinting_dual_wield_hands_crossed
+.set ANIM_DATA_fire_sprinting_dual_wield_hands_crossed, 0x845c
+.global ANIM_DATA_walking_female
+.set ANIM_DATA_walking_female, 0x84c4
+.global ANIM_DATA_running_female
+.set ANIM_DATA_running_female, 0x8520
+.global ANIM_DATA_fire_kneel_dual_wield
+.set ANIM_DATA_fire_kneel_dual_wield, 0x8698
+.global ANIM_DATA_fire_kneel_dual_wield_left
+.set ANIM_DATA_fire_kneel_dual_wield_left, 0x8800
+.global ANIM_DATA_fire_kneel_dual_wield_right
+.set ANIM_DATA_fire_kneel_dual_wield_right, 0x8978
+.global ANIM_DATA_fire_kneel_dual_wield_hands_crossed
+.set ANIM_DATA_fire_kneel_dual_wield_hands_crossed, 0x8aac
+.global ANIM_DATA_fire_kneel_dual_wield_hands_crossed_left
+.set ANIM_DATA_fire_kneel_dual_wield_hands_crossed_left, 0x8bf0
+.global ANIM_DATA_fire_kneel_dual_wield_hands_crossed_right
+.set ANIM_DATA_fire_kneel_dual_wield_hands_crossed_right, 0x8d28
+.global ANIM_DATA_fire_standing_dual_wield
+.set ANIM_DATA_fire_standing_dual_wield, 0x8e1c
+.global ANIM_DATA_fire_standing_dual_wield_left
+.set ANIM_DATA_fire_standing_dual_wield_left, 0x8f2c
+.global ANIM_DATA_fire_standing_dual_wield_right
+.set ANIM_DATA_fire_standing_dual_wield_right, 0x9084
+.global ANIM_DATA_fire_standing_dual_wield_hands_crossed_left
+.set ANIM_DATA_fire_standing_dual_wield_hands_crossed_left, 0x9194
+.global ANIM_DATA_fire_standing_dual_wield_hands_crossed_right
+.set ANIM_DATA_fire_standing_dual_wield_hands_crossed_right, 0x92ec
+.global ANIM_DATA_fire_standing_aiming_down_sights
+.set ANIM_DATA_fire_standing_aiming_down_sights, 0x9444
+.global ANIM_DATA_fire_kneel_aiming_down_sights
+.set ANIM_DATA_fire_kneel_aiming_down_sights, 0x95fc
+.global ANIM_DATA_hit_taser
+.set ANIM_DATA_hit_taser, 0x97bc
+.global ANIM_DATA_death_explosion_forward
+.set ANIM_DATA_death_explosion_forward, 0x98c8
+.global ANIM_DATA_death_explosion_left1
+.set ANIM_DATA_death_explosion_left1, 0x9a2c
+.global ANIM_DATA_death_explosion_back_left
+.set ANIM_DATA_death_explosion_back_left, 0x9b48
+.global ANIM_DATA_death_explosion_back1
+.set ANIM_DATA_death_explosion_back1, 0x9c4c
+.global ANIM_DATA_death_explosion_right
+.set ANIM_DATA_death_explosion_right, 0x9d5c
+.global ANIM_DATA_death_explosion_forward_right1
+.set ANIM_DATA_death_explosion_forward_right1, 0x9e44
+.global ANIM_DATA_death_explosion_back2
+.set ANIM_DATA_death_explosion_back2, 0x9f48
+.global ANIM_DATA_death_explosion_forward_roll
+.set ANIM_DATA_death_explosion_forward_roll, 0xa094
+.global ANIM_DATA_death_explosion_forward_face_down
+.set ANIM_DATA_death_explosion_forward_face_down, 0xa1b8
+.global ANIM_DATA_death_explosion_left2
+.set ANIM_DATA_death_explosion_left2, 0xa2f8
+.global ANIM_DATA_death_explosion_forward_right2
+.set ANIM_DATA_death_explosion_forward_right2, 0xa424
+.global ANIM_DATA_death_explosion_forward_right2_alt
+.set ANIM_DATA_death_explosion_forward_right2_alt, 0xa538
+.global ANIM_DATA_death_explosion_forward_right3
+.set ANIM_DATA_death_explosion_forward_right3, 0xa650
+.global ANIM_DATA_running_hands_up
+.set ANIM_DATA_running_hands_up, 0xa6b0
+.global ANIM_DATA_sprinting_hands_up
+.set ANIM_DATA_sprinting_hands_up, 0xa704
+.global ANIM_DATA_aim_and_blow_one_handed_weapon
+.set ANIM_DATA_aim_and_blow_one_handed_weapon, 0xa8bc
+.global ANIM_DATA_aim_one_handed_weapon_left
+.set ANIM_DATA_aim_one_handed_weapon_left, 0xa94c
+.global ANIM_DATA_aim_one_handed_weapon_right
+.set ANIM_DATA_aim_one_handed_weapon_right, 0xa9dc
+.global ANIM_DATA_conversation
+.set ANIM_DATA_conversation, 0xacac
+.global ANIM_DATA_drop_weapon_and_show_fight_stance
+.set ANIM_DATA_drop_weapon_and_show_fight_stance, 0xb174
+.global ANIM_DATA_yawning
+.set ANIM_DATA_yawning, 0xb2ac
+.global ANIM_DATA_swatting_flies
+.set ANIM_DATA_swatting_flies, 0xb528
+.global ANIM_DATA_scratching_leg
+.set ANIM_DATA_scratching_leg, 0xb6b0
+.global ANIM_DATA_scratching_butt
+.set ANIM_DATA_scratching_butt, 0xb7c8
+.global ANIM_DATA_adjusting_crotch
+.set ANIM_DATA_adjusting_crotch, 0xb854
+.global ANIM_DATA_sneeze
+.set ANIM_DATA_sneeze, 0xb9a8
+.global ANIM_DATA_conversation_cleaned
+.set ANIM_DATA_conversation_cleaned, 0xbc40
+.global ANIM_DATA_conversation_listener
+.set ANIM_DATA_conversation_listener, 0xbf80
+.global ANIM_DATA_startled_and_looking_around
+.set ANIM_DATA_startled_and_looking_around, 0xc224
+.global ANIM_DATA_laughing_in_disbelief
+.set ANIM_DATA_laughing_in_disbelief, 0xc410
+.global ANIM_DATA_surrendering_unarmed
+.set ANIM_DATA_surrendering_unarmed, 0xc544
+.global ANIM_DATA_coughing_standing
+.set ANIM_DATA_coughing_standing, 0xc838
+.global ANIM_DATA_coughing_kneel1
+.set ANIM_DATA_coughing_kneel1, 0xcb78
+.global ANIM_DATA_coughing_kneel2
+.set ANIM_DATA_coughing_kneel2, 0xce6c
+.global ANIM_DATA_standing_up
+.set ANIM_DATA_standing_up, 0xd0a8
+.global ANIM_DATA_dancing
+.set ANIM_DATA_dancing, 0xd348
+.global ANIM_DATA_dancing_one_handed_weapon
+.set ANIM_DATA_dancing_one_handed_weapon, 0xd54c
+.global ANIM_DATA_keyboard_right_hand1
+.set ANIM_DATA_keyboard_right_hand1, 0xd5e4
+.global ANIM_DATA_keyboard_right_hand2
+.set ANIM_DATA_keyboard_right_hand2, 0xd668
+.global ANIM_DATA_keyboard_left_hand
+.set ANIM_DATA_keyboard_left_hand, 0xd6f8
+.global ANIM_DATA_keyboard_right_hand_tapping
+.set ANIM_DATA_keyboard_right_hand_tapping, 0xd728
+.global ANIM_DATA_bond_eye_fire_alt
+.set ANIM_DATA_bond_eye_fire_alt, 0xd89c
+.global ANIM_DATA_dam_jump
+.set ANIM_DATA_dam_jump, 0xdbe4
+.global ANIM_DATA_surface_vent_jump
+.set ANIM_DATA_surface_vent_jump, 0xdd20
+.global ANIM_DATA_cradle_jump
+.set ANIM_DATA_cradle_jump, 0xe05c
+.global ANIM_DATA_cradle_fall
+.set ANIM_DATA_cradle_fall, 0xe08c
+.global ANIM_DATA_credits_bond_kissing
+.set ANIM_DATA_credits_bond_kissing, 0xe0bc
+.global ANIM_DATA_credits_natalya_kissing
+.set ANIM_DATA_credits_natalya_kissing, 0xe18c
+.global ANIM_DATA_helicopter_cradle
+.set ANIM_DATA_helicopter_cradle, 0xe470
+.global ANIM_DATA_plane_runway
+.set ANIM_DATA_plane_runway, 0xe5f4
+.global ANIM_DATA_helicopter_takeoff
+.set ANIM_DATA_helicopter_takeoff, 0xe7c0
