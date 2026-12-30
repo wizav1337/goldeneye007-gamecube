@@ -10793,7 +10793,7 @@ extern bool bondinvHasDualWeapon(ITEM_IDS right, ITEM_IDS left);
 extern s32 check_cur_player_ammo_amount_in_inventory(AMMOTYPE type);
 
 #ifdef GC_DEBUG
-#define GCPICKDBG(n) do { extern s32 get_cur_playernum(void); extern void SYS_Report(const char *, ...); static int c_; if (prop->type == PROP_TYPE_WEAPON && get_cur_playernum() == 1) { struct PropRecord *pp_ = getCurrentPlayerProp(); f32 dx_ = prop->pos.x - pp_->pos.x, dz_ = prop->pos.z - pp_->pos.z; if (dx_ * dx_ + dz_ * dz_ < 150.0f * 150.0f && (c_++ % 60) == 0) SYS_Report("PICKFAIL %d\n", n); } } while (0)
+#define GCPICKDBG(n) do { extern s32 get_cur_playernum(void); extern void SYS_Report(const char *, ...); static int c_; if ((prop->type == PROP_TYPE_WEAPON || prop->type == PROP_TYPE_OBJ) && get_cur_playernum() == 1) { struct PropRecord *pp_ = getCurrentPlayerProp(); f32 dx_ = prop->pos.x - pp_->pos.x, dz_ = prop->pos.z - pp_->pos.z; if (dx_ * dx_ + dz_ * dz_ < 150.0f * 150.0f && (c_++ % 60) == 0) SYS_Report("PICKFAIL %d\n", n); } } while (0)
 #else
 #define GCPICKDBG(n)
 #endif
@@ -11062,7 +11062,7 @@ TICKOP objTickPlayer(struct PropRecord* prop)
         }
 
 #ifdef GC_DEBUG
-        { extern s32 get_cur_playernum(void); extern void SYS_Report(const char *, ...); static int c2; if (prop->type == PROP_TYPE_WEAPON && get_cur_playernum() == 1 && (temp_f0 * temp_f0 + temp_f2 * temp_f2) < 70.0f * 70.0f && (c2++ % 10) == 0) SYS_Report("PICKD pick %d d %f dy %f rt %f %f %f prop %f %f %f me %f %f %f stan %p %p fl2 %x\n", pickup, temp_f0, temp_f12, obj->runtime_pos.x, obj->runtime_pos.y, obj->runtime_pos.z, prop->pos.x, prop->pos.y, prop->pos.z, temp_v0_5->pos.x, temp_v0_5->pos.y, temp_v0_5->pos.z, temp_v0_5->stan, prop->stan, obj->flags2); }
+        { extern s32 get_cur_playernum(void); extern void SYS_Report(const char *, ...); static int c2; if ((prop->type == PROP_TYPE_WEAPON || prop->type == PROP_TYPE_OBJ) && get_cur_playernum() != 0 && (temp_f0 * temp_f0 + temp_f2 * temp_f2) < 70.0f * 70.0f && (c2++ % 10) == 0) SYS_Report("PICKD pick %d d %f dy %f rt %f %f %f prop %f %f %f me %f %f %f stan %p %p fl2 %x\n", pickup, temp_f0, temp_f12, obj->runtime_pos.x, obj->runtime_pos.y, obj->runtime_pos.z, prop->pos.x, prop->pos.y, prop->pos.z, temp_v0_5->pos.x, temp_v0_5->pos.y, temp_v0_5->pos.z, temp_v0_5->stan, prop->stan, obj->flags2); }
 #endif
         if (pickup != 0) 
         {

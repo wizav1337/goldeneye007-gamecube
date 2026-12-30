@@ -130,6 +130,16 @@ struct Bot {
     s32 hold_ticks;           // camper: time left holding a spot
     f32 anchor_x, anchor_z;   // where we were a few seconds ago
     s32 anchor_ticks, anchor_walk;
+    // weapons (see the weapon brain below)
+    s32 weapon, wclass;       // weapon in hand and its kind
+    s32 shot_cool;            // single-shot weapons: ticks until the next shot
+    s32 switch_cool;          // ticks until we may change weapon again
+    s32 pitch_votes, pitch_known; f32 pitch_sign, last_verta; s32 pitch_pressed;
+    s32 aim_hold;             // sniper: ticks spent zoomed in on the target
+    s32 mine_spot;            // index of the place we're taking a mine to, -1 none
+    s32 mine_ticks;           // how long we've been trying
+    s32 det_phase;            // remote mines: 0 idle, 1 holding A, 2 pressing B
+    s32 flee_ticks; f32 flee_x, flee_z; // timed mine / grenade thrown: get away
 };
 
 // Bot personalities. Each match the bots get different ones, so matches
@@ -689,7 +699,7 @@ static int bot_armed(int slot) {
     // a weapon up also gives its ammo) instead of chasing people with it
     ammo = w > ITEM_FIST ? bondwalkItemHasAmmo((ITEM_IDS) w) : 0;
     set_cur_player(prev);
-    return w > ITEM_FIST && ammo; // fists ("slappers") are what everyone starts with
+    return w > ITEM_FIST && w != ITEM_TRIGGER && ammo; // fists ("slappers") are what everyone starts with
 }
 
 // The nearest weapon lying on the floor.
@@ -746,6 +756,363 @@ static void bot_menu(int slot, struct Bot *b, BotPad *pad) {
     }
 }
 
+// ===========================================================================
+// Weapon brain: how each kind of weapon is used.
+// ===========================================================================
+enum {
+    WC_MELEE,    // slappers, knife, taser: close in
+    WC_PISTOL,   // PP7, DD44, Klobb...: aimed shots, middle range
+    WC_AUTO,     // KF7, ZMG, D5K, AR33, RCP90, laser: bursts
+    WC_SHOTGUN,  // shotgun, auto shotgun: up close
+    WC_POWER,    // Cougar Magnum, Golden Gun: one careful shot at a time
+    WC_SNIPER,   // sniper rifle: long range, zoom in, single shots
+    WC_ROCKET,   // rocket launcher: middle-long range, never up close
+    WC_GLAUNCH,  // grenade launcher: lobbed, bounces, middle range
+    WC_GRENADE,  // hand grenades: lobbed, middle range
+    WC_KNIFE,    // throwing knives: short-middle range, slight lob
+    WC_PROX,     // proximity mines: planted where people walk
+    WC_REMOTE,   // remote mines: planted, set off when someone is near
+    WC_TIMED,    // timed mines: thrown at people, then run
+    WC_COUNT
+};
+typedef struct {
+    f32 rmin;   // never fire closer than this (own blast)
+    f32 rbest;  // the distance to fight from
+    f32 rmax;   // no use beyond this
+    s16 gap;    // single shots: ticks between shots (0 = bursts)
+    f32 win;    // aim must be within this many degrees (0 = the usual window)
+} WeaponPlay;
+static const WeaponPlay sWPlay[WC_COUNT] = {
+    /* MELEE   */ {    0.0f,   60.0f,   110.0f,  0, 0.0f },
+    /* PISTOL  */ {    0.0f,  550.0f,  2500.0f,  0, 0.0f },
+    /* AUTO    */ {    0.0f,  450.0f,  3000.0f,  0, 0.0f },
+    /* SHOTGUN */ {    0.0f,  220.0f,   700.0f, 14, 0.0f },
+    /* POWER   */ {    0.0f,  700.0f,  3500.0f, 22, 2.5f },
+    /* SNIPER  */ {    0.0f, 1600.0f,  9000.0f, 30, 1.2f },
+    /* ROCKET  */ {  450.0f, 1200.0f,  4000.0f, 70, 4.0f },
+    /* GLAUNCH */ {  380.0f,  900.0f,  1800.0f, 40, 6.0f },
+    /* GRENADE */ {  320.0f,  750.0f,  1300.0f, 60, 7.0f },
+    /* KNIFE   */ {    0.0f,  400.0f,  1100.0f, 18, 4.0f },
+    /* PROX    */ {  250.0f,  400.0f,   600.0f, 60, 8.0f },
+    /* REMOTE  */ {  250.0f,  400.0f,   600.0f, 60, 8.0f },
+    /* TIMED   */ {  260.0f,  450.0f,   700.0f, 90, 8.0f },
+};
+static int weapon_class(s32 w) {
+    switch (w) {
+    case ITEM_UNARMED: case ITEM_FIST: case ITEM_KNIFE: case ITEM_TASER: return WC_MELEE;
+    case ITEM_THROWKNIFE: return WC_KNIFE;
+    case ITEM_WPPK: case ITEM_WPPKSIL: case ITEM_TT33: case ITEM_SILVERWPPK: case ITEM_GOLDWPPK: return WC_PISTOL;
+    case ITEM_SKORPION: case ITEM_AK47: case ITEM_UZI: case ITEM_MP5K: case ITEM_MP5KSIL:
+    case ITEM_SPECTRE: case ITEM_M16: case ITEM_FNP90: case ITEM_LASER: return WC_AUTO;
+    case ITEM_SHOTGUN: case ITEM_AUTOSHOT: return WC_SHOTGUN;
+    case ITEM_RUGER: case ITEM_GOLDENGUN: return WC_POWER;
+    case ITEM_SNIPERRIFLE: return WC_SNIPER;
+    case ITEM_ROCKETLAUNCH: return WC_ROCKET;
+    case ITEM_GRENADELAUNCH: return WC_GLAUNCH;
+    case ITEM_GRENADE: return WC_GRENADE;
+    case ITEM_PROXIMITYMINE: return WC_PROX;
+    case ITEM_REMOTEMINE: return WC_REMOTE;
+    case ITEM_TIMEDMINE: return WC_TIMED;
+    default: return WC_PISTOL;
+    }
+}
+static int class_is_mine(int c) { return c == WC_PROX || c == WC_REMOTE || c == WC_TIMED; }
+static int class_is_blast(int c) { return c == WC_ROCKET || c == WC_GLAUNCH || c == WC_GRENADE || class_is_mine(c); }
+
+// What the bot is carrying, with ammo (the game's own inventory).
+static int bot_has(int slot, s32 item) {
+    extern s32 get_cur_playernum(void);
+    extern void set_cur_player(s32);
+    extern s32 bondinvHasInvItem(s32);
+    extern s32 bondwalkItemHasAmmo(ITEM_IDS item);
+    s32 prev = get_cur_playernum(), r;
+    set_cur_player(slot);
+    r = bondinvHasInvItem(item);
+    if (r) {
+        // guns: the game's own ammo test; thrown things (mines, grenades,
+        // knives) have no clip, so count what's left in the inventory
+        extern s32 check_cur_player_ammo_amount_in_inventory(s32);
+        extern s32 get_ammo_type_for_weapon(s32);
+        s32 at = get_ammo_type_for_weapon(item);
+        r = bondwalkItemHasAmmo((ITEM_IDS) item) || (at > 0 && check_cur_player_ammo_amount_in_inventory(at) > 0);
+    }
+    set_cur_player(prev);
+    return r;
+}
+static s32 bot_weapon(int slot) {
+    extern s32 get_cur_playernum(void);
+    extern void set_cur_player(s32);
+    extern s32 getCurrentPlayerWeaponId(s32);
+    s32 prev = get_cur_playernum(), w;
+    set_cur_player(slot);
+    w = getCurrentPlayerWeaponId(0);
+    set_cur_player(prev);
+    return w;
+}
+static void bot_switch_to(int slot, s32 item) {
+    extern s32 get_cur_playernum(void);
+    extern void set_cur_player(s32);
+    extern void gunRequestHandWeaponChange(s32, s32, s32);
+    s32 prev = get_cur_playernum();
+    set_cur_player(slot);
+    gunRequestHandWeaponChange(0, item, 0); // as cycling to it with A would
+    set_cur_player(prev);
+}
+
+// How good a weapon is at this distance (0 = useless or unsafe).
+static f32 weapon_rating(s32 item, f32 dist, int visible) {
+    int c = weapon_class(item);
+    if (item == ITEM_TRIGGER || item == ITEM_WATCHLASER || item <= ITEM_FIST) {
+        // the remote-mine detonator is no gun: never fight with it
+        return item == ITEM_TRIGGER ? 0.0f : (visible && dist < 110.0f ? 1.0f : 0.2f);
+    }
+    const WeaponPlay *w = &sWPlay[c];
+    static const f32 power[WC_COUNT] = {
+        /* MELEE */ 1.0f, /* PISTOL */ 3.0f, /* AUTO */ 5.0f, /* SHOTGUN */ 6.0f,
+        /* POWER */ 6.5f, /* SNIPER */ 5.5f, /* ROCKET */ 8.0f, /* GLAUNCH */ 7.0f,
+        /* GRENADE */ 5.5f, /* KNIFE */ 3.0f, /* PROX */ 2.0f, /* REMOTE */ 2.0f, /* TIMED */ 5.0f };
+    f32 r = power[c];
+    if (!visible) {
+        // nobody in sight: hold something good for whatever comes round the
+        // corner (mines get used by the planting logic, not drawn for this)
+        if (class_is_mine(c)) return 0.5f;
+        if (c == WC_SNIPER) return 3.0f;
+        return r;
+    }
+    if (dist < w->rmin) return 0.0f;           // would blow ourselves up
+    if (c == WC_MELEE && dist > w->rmax) return 0.2f;
+    if (dist > w->rmax) r *= 0.3f;
+    // at its best range, full marks; falling off either side
+    {
+        f32 off = fabsf(dist - w->rbest) / (w->rbest + 300.0f);
+        r *= off > 1.0f ? 0.4f : 1.0f - off * 0.6f;
+    }
+    if (c == WC_SNIPER && dist < 700.0f) r *= 0.4f; // no time to line up close shots
+    if (c == WC_SHOTGUN && dist > 900.0f) r *= 0.3f;
+    return r;
+}
+static const s32 sAllWeapons[] = {
+    ITEM_ROCKETLAUNCH, ITEM_GRENADELAUNCH, ITEM_GOLDENGUN, ITEM_AUTOSHOT, ITEM_SHOTGUN, ITEM_RUGER,
+    ITEM_SNIPERRIFLE, ITEM_FNP90, ITEM_M16, ITEM_AK47, ITEM_LASER, ITEM_SPECTRE, ITEM_MP5K, ITEM_MP5KSIL,
+    ITEM_UZI, ITEM_SKORPION, ITEM_GRENADE, ITEM_GOLDWPPK, ITEM_SILVERWPPK, ITEM_TT33, ITEM_WPPKSIL, ITEM_WPPK,
+    ITEM_THROWKNIFE, ITEM_TIMEDMINE, ITEM_REMOTEMINE, ITEM_PROXIMITYMINE, ITEM_KNIFE, ITEM_TASER,
+};
+// The best weapon we carry for this distance (ITEM_NOTHING if what we hold is fine).
+static s32 pick_weapon(int slot, struct Bot *b, f32 dist, int visible) {
+    f32 cur = weapon_rating(b->weapon, dist, visible), best = cur * 1.25f; // a margin: don't flip-flop
+    s32 bw = ITEM_NOTHING;
+    unsigned k;
+    if (b->weapon <= ITEM_FIST || b->weapon == ITEM_TRIGGER) best = 0.5f;
+    for (k = 0; k < sizeof(sAllWeapons) / sizeof(sAllWeapons[0]); k++) {
+        s32 it = sAllWeapons[k];
+        f32 r;
+        if (it == b->weapon) continue;
+        r = weapon_rating(it, dist, visible);
+        if (r > best && bot_has(slot, it)) { best = r; bw = it; }
+    }
+    return bw;
+}
+
+// Mines on the map, as the bots know them: the ones they planted, and any
+// they can see lying armed (anyone can see a mine stuck on a wall).
+#define BOT_MINES 32
+static struct { f32 x, y, z; s8 owner; s8 kind; u32 when; PropRecord *prop; } sMines[BOT_MINES];
+static int sNumMines;
+static StandTile *sMinesLevel;
+static void mines_note(f32 x, f32 y, f32 z, int owner, int kind, PropRecord *prop) {
+    int i, slot = -1;
+    u32 oldest = 0xffffffffu;
+    for (i = 0; i < sNumMines; i++) {
+        f32 dx = sMines[i].x - x, dz = sMines[i].z - z;
+        if (dx * dx + dz * dz < 40.0f * 40.0f) { if (prop) sMines[i].prop = prop; return; }
+    }
+    if (sNumMines < BOT_MINES) slot = sNumMines++;
+    else for (i = 0; i < BOT_MINES; i++) if (sMines[i].when < oldest) { oldest = sMines[i].when; slot = i; }
+    sMines[slot].x = x; sMines[slot].y = y; sMines[slot].z = z;
+    sMines[slot].owner = (s8) owner; sMines[slot].kind = (s8) kind; sMines[slot].when = sNavClock; sMines[slot].prop = prop;
+}
+// Once a second: find the mines lying on the map (a planted mine is a
+// weapon prop of a mine type that is armed: its timer runs), forget the
+// ones that went off.
+static void mines_scan(void) {
+    PropRecord *p;
+    int guard = 0, i;
+    if (sMinesLevel != standTileStart) { sMinesLevel = standTileStart; sNumMines = 0; }
+    for (i = 0; i < sNumMines; i++) sMines[i].kind |= 0x40; // not seen yet
+    for (p = g_ActivePropsHead; p != NULL && guard < 3000; p = p->next, guard++) {
+        WeaponObjRecord *w;
+        if (p->type != PROP_TYPE_WEAPON || p->parent != NULL || p->weapon == NULL) continue;
+        w = p->weapon;
+        if (w->weaponnum != ITEM_PROXIMITYMINE && w->weaponnum != ITEM_REMOTEMINE && w->weaponnum != ITEM_TIMEDMINE) continue;
+        // (in multiplayer mines never lie about as pick-ups, they come in ammo
+        // crates: a mine on the floor is a planted one, whatever its timer)
+        for (i = 0; i < sNumMines; i++) {
+            f32 dx = sMines[i].x - p->pos.x, dz = sMines[i].z - p->pos.z;
+            if (dx * dx + dz * dz < 120.0f * 120.0f) { sMines[i].kind &= ~0x40; sMines[i].x = p->pos.x; sMines[i].y = p->pos.y; sMines[i].z = p->pos.z; sMines[i].prop = p; break; }
+        }
+        if (i == sNumMines) mines_note(p->pos.x, p->pos.y, p->pos.z, -1, weapon_class(w->weaponnum), p);
+    }
+    // a mine not seen any more has gone off (or been picked up): drop it,
+    // but keep the ones we planted a moment ago (their prop may not be found yet)
+    for (i = 0; i < sNumMines; ) {
+        // gone: one the scan had found and can't any more (it went off), or
+        // a stranger's that's no longer seen; our own planted mines may be
+        // stuck to a wall or a door, where the scan doesn't find them, so
+        // those stay remembered (for 3 minutes) until we set them off
+        if ((sMines[i].kind & 0x40) && ((sMines[i].prop != NULL) || (sMines[i].owner < 0 && sNavClock - sMines[i].when > 90)
+                                        || sNavClock - sMines[i].when > 60 * 180)) { sMines[i] = sMines[--sNumMines]; continue; }
+        sMines[i].kind &= ~0x40;
+        i++;
+    }
+}
+// Is there a proximity mine (anyone's) within r of here?
+static int mine_near(f32 x, f32 z, f32 r) {
+    int i;
+    for (i = 0; i < sNumMines; i++) {
+        f32 dx = sMines[i].x - x, dz = sMines[i].z - z;
+        if (sMines[i].kind != WC_TIMED && dx * dx + dz * dz < r * r) return 1;
+    }
+    return 0;
+}
+
+// Good places for a mine: in front of doors (everyone goes through them) and
+// on the weapon and ammo spawns (everyone goes for them).
+#define MINE_SPOTS 48
+static f32 sSpotX[MINE_SPOTS], sSpotY[MINE_SPOTS], sSpotZ[MINE_SPOTS];
+static StandTile *sSpotStan[MINE_SPOTS];
+static int sNumSpots;
+static StandTile *sSpotsLevel;
+static void mine_spots_collect(void) {
+    PropRecord *p;
+    int guard = 0;
+    sNumSpots = 0;
+    for (p = g_ActivePropsHead; p != NULL && guard < 3000 && sNumSpots < MINE_SPOTS; p = p->next, guard++) {
+        int ok = 0;
+        if (p->stan == NULL) continue;
+        if (p->type == PROP_TYPE_DOOR && p->door != NULL) {
+            extern bool doorIsPadlockFree(DoorRecord *door);
+            ok = p->door->keyflags == 0 && doorIsPadlockFree(p->door);
+        } else if (p->type == PROP_TYPE_WEAPON && p->parent == NULL && p->weapon != NULL && p->weapon->timer == -1) {
+            s32 wn = p->weapon->weaponnum;
+            ok = wn != ITEM_PROXIMITYMINE && wn != ITEM_REMOTEMINE && wn != ITEM_TIMEDMINE;
+        }
+        if (!ok) continue;
+        sSpotX[sNumSpots] = p->pos.x; sSpotY[sNumSpots] = p->pos.y; sSpotZ[sNumSpots] = p->pos.z;
+        sSpotStan[sNumSpots] = p->stan;
+        sNumSpots++;
+    }
+#ifdef GC_DEBUG
+    SYS_Report("MINESPOTS %d\n", sNumSpots);
+#endif
+}
+// A spot to plant a mine: not too far, not already mined, not where we stand.
+static int mine_spot_pick(f32 mx, f32 my, f32 mz) {
+    int k, best = -1;
+    f32 bs = -1.0f;
+    if (sSpotsLevel != standTileStart) { sSpotsLevel = standTileStart; mine_spots_collect(); }
+    for (k = 0; k < 8 && sNumSpots > 0; k++) {
+        int i = rnd() % sNumSpots;
+        f32 dx = sSpotX[i] - mx, dz = sSpotZ[i] - mz, d = sqrtf(dx * dx + dz * dz), sc;
+        if (fabsf(sSpotY[i] - my) > 400.0f && d > 1500.0f) continue;
+        if (d < 300.0f || d > 2500.0f) continue;
+        if (mine_near(sSpotX[i], sSpotZ[i], 450.0f)) continue;
+        sc = 2500.0f - d + rndf() * 800.0f;
+        if (sc > bs) { bs = sc; best = i; }
+    }
+    return best;
+}
+
+// Look up / down (C-up / C-down) towards a pitch, in degrees above level.
+// Which way C-up moves the view is learned, as with the turning stick.
+static void aim_pitch(struct Bot *b, struct player *me, BotPad *pad, f32 want) {
+    // In the game's default controls C-up looks down and C-down looks up
+    // (vv_verta: degrees, above level positive); measured, not guessed.
+    f32 err = want - me->vv_verta;
+    (void) b;
+    if (err > 2.5f) pad->button |= BTN_CDOWN;
+    else if (err < -2.5f) pad->button |= BTN_CUP;
+}
+// How far above level to aim a lobbed weapon to reach `dist`.
+static f32 lob_pitch(int c, f32 dist) {
+    switch (c) {
+    case WC_GRENADE: return dist < 300.0f ? 0.0f : (dist - 300.0f) * (32.0f / 1000.0f);
+    case WC_GLAUNCH: return dist < 400.0f ? 0.0f : (dist - 400.0f) * (20.0f / 1400.0f);
+    case WC_KNIFE:   return dist * (6.0f / 1000.0f);
+    case WC_TIMED: case WC_PROX: case WC_REMOTE: return dist * (12.0f / 600.0f);
+    default: return 0.0f;
+    }
+}
+
+// The item an ammo box of this type hands over to someone who hasn't got it.
+static s32 ammo_box_item(s32 ammo) {
+    switch (ammo) {
+    case AMMO_GRENADE: return ITEM_GRENADE;
+    case AMMO_REMOTEMINE: return ITEM_REMOTEMINE;
+    case AMMO_PROXMINE: return ITEM_PROXIMITYMINE;
+    case AMMO_TIMEDMINE: return ITEM_TIMEDMINE;
+    case AMMO_KNIFE: return ITEM_THROWKNIFE;
+    default: return ITEM_NOTHING;
+    }
+}
+// A weapon on the floor, not far off, clearly better than the one in hand.
+static PropRecord *better_weapon_near(f32 x, f32 y, f32 z, s32 have) {
+    PropRecord *p, *best = NULL;
+    f32 cur = weapon_rating(have, 2000.0f, 0), bs = cur * 1.3f + 0.5f;
+    int guard = 0;
+    for (p = g_ActivePropsHead; p != NULL && guard < 2000; p = p->next, guard++) {
+        f32 dx, dz, dy, d2, r;
+        if (p->type == PROP_TYPE_OBJ && p->obj != NULL && (p->obj->type == PROPDEF_MAGAZINE || p->obj->type == PROPDEF_AMMO) && p->parent == NULL && p->stan != NULL) {
+            // mines, grenades and throwing knives come in ammo crates (the
+            // multiplayer weapon set fills the crate after each such slot), and
+            // a crate hands the item to someone who hasn't got it: fetch it
+            s32 it = ITEM_NOTHING;
+            if (p->obj->type == PROPDEF_MAGAZINE) {
+                it = ammo_box_item(((AmmoCrateRecord *) p->obj)->ammoType);
+            } else {
+                int k2;
+                MultiAmmoCrateRecord *mc = (MultiAmmoCrateRecord *) p->obj;
+                for (k2 = 0; k2 < AMMOTYPE_GLOBAL_MAX && it == ITEM_NOTHING; k2++) {
+                    if (mc->slots[k2].quantity > 0) {
+                        s32 i3 = ammo_box_item(k2 + 1);
+                        if (i3 != ITEM_NOTHING && !bot_has(sCurBotSlot, i3)) it = i3;
+                    }
+                }
+            }
+            if (it == ITEM_NOTHING || bot_has(sCurBotSlot, it)) continue;
+            if (p == sSkipWeapon[sCurBotSlot & 3] && sSkipWeaponUntil[sCurBotSlot & 3] > sNavClock) continue;
+            dx = p->pos.x - x; dz = p->pos.z - z; dy = p->pos.y - y;
+            d2 = dx * dx + dz * dz + dy * dy * 4.0f;
+            if (d2 > 2600.0f * 2600.0f || mine_near(p->pos.x, p->pos.z, 200.0f)) continue;
+            r = bs + 1.2f - sqrtf(d2) / 2600.0f;
+            if (r > bs) { bs = r; best = p; }
+            continue;
+        }
+        if (p->type != PROP_TYPE_WEAPON || p->parent != NULL || p->stan == NULL || p->weapon == NULL) continue;
+        if (p->weapon->timer != -1) continue;                 // a pick-up's timer is -1 (else: a planted mine)
+        if (p == sSkipWeapon[sCurBotSlot & 3] && sSkipWeaponUntil[sCurBotSlot & 3] > sNavClock) continue;
+        if (p->weapon->weaponnum == have) continue;
+        dx = p->pos.x - x; dz = p->pos.z - z; dy = p->pos.y - y;
+        d2 = dx * dx + dz * dz + dy * dy * 4.0f;
+        if (d2 > 2600.0f * 2600.0f) continue;
+        if (mine_near(p->pos.x, p->pos.z, 200.0f)) continue;   // someone mined it
+        r = weapon_rating(p->weapon->weaponnum, 2000.0f, 0);
+        {
+            // the set's special weapon (mines, grenades, launchers, the sniper
+            // rifle, the shotguns, the magnum): worth fetching whenever we have
+            // none, so the bots get to use it, not just their starting gun
+            int c = weapon_class(p->weapon->weaponnum);
+            if (class_is_mine(c) || c == WC_ROCKET || c == WC_GLAUNCH || c == WC_GRENADE || c == WC_SNIPER
+                || c == WC_SHOTGUN || c == WC_POWER || c == WC_KNIFE) {
+                if (bot_has(sCurBotSlot, p->weapon->weaponnum)) continue;
+                if (r < bs + 1.2f - sqrtf(d2) / 2600.0f) r = bs + 1.2f - sqrtf(d2) / 2600.0f;
+            }
+        }
+        r -= sqrtf(d2) / 2600.0f;                              // nearer is better
+        if (r > bs) { bs = r; best = p; }
+    }
+    return best;
+}
+
 static void bot_game(int slot, struct Bot *b, BotPad *pad) {
     sCurBotSlot = slot;
     struct player *me = g_playerPointers[slot];
@@ -787,7 +1154,7 @@ static void bot_game(int slot, struct Bot *b, BotPad *pad) {
                 // new match: deal the bots personalities, a different mix each
                 // time (three bots never all get the same one)
                 int k, first = rnd() % PERS_COUNT;
-                for (k = 1; k < 4; k++) { sBots[k].pers = (first + k - 1) % PERS_COUNT; sBots[k].hold_ticks = 0; }
+                for (k = 1; k < 4; k++) { sBots[k].pers = (first + k - 1) % PERS_COUNT; sBots[k].hold_ticks = 0; sBots[k].mine_spot = -1; sBots[k].det_phase = 0; sBots[k].flee_ticks = 0; }
 #ifdef GC_DEBUG
                 SYS_Report("BOTPERS %s %s %s\n", sPersName[sBots[1].pers], sPersName[sBots[2].pers], sPersName[sBots[3].pers]);
 #endif
@@ -944,9 +1311,25 @@ extern int sprintf(char *, const char *, ...);
             }
         }
         if (--b->armed_check <= 0) {
+            gc_bot_phase = 80;
             b->armed_check = 30; b->armed = bot_armed(slot);
+            b->weapon = bot_weapon(slot);
+            b->wclass = weapon_class(b->weapon);
+            if (b->switch_cool <= 0 && b->det_phase == 0) {
+                // the right tool for the distance (planting mines aside)
+                s32 nw = (b->mine_spot >= 0 && class_is_mine(b->wclass)) ? ITEM_NOTHING : pick_weapon(slot, b, tgt != NULL ? dist : 2000.0f, visible);
+                if (nw != ITEM_NOTHING) {
 #ifdef GC_DEBUG
-            if ((b->tick % 1800) < 30) { PropRecord *q; int cnt[16] = {0}, g = 0; for (q = g_ActivePropsHead; q && g < 3000; q = q->next, g++) { if (q->type < 16) cnt[q->type]++; if (q->type == PROP_TYPE_WEAPON) SYS_Report("  WPN %p par %p stan %p %.0f %.0f %.0f wnum %d\n", q, q->parent, q->stan, q->pos.x, q->pos.y, q->pos.z, q->weapon ? q->weapon->weaponnum : -1); } SYS_Report("PROPCOUNT %d %d %d %d %d %d %d %d\n", cnt[0], cnt[1], cnt[2], cnt[3], cnt[4], cnt[5], cnt[6], cnt[7]); }
+                    SYS_Report("BOTSWITCH %d from %d to %d dist %.0f vis %d\n", slot, b->weapon, nw, tgt != NULL ? dist : -1.0f, visible);
+#endif
+                    bot_switch_to(slot, nw);
+                    b->switch_cool = 60 * 2;
+                    b->armed_check = 20; // look again once it's drawn
+                }
+            }
+#ifdef GC_DEBUG
+            if ((b->tick % 1800) < 30) { PropRecord *q; int cnt[16] = {0}, g = 0; for (q = g_ActivePropsHead; q && g < 3000; q = q->next, g++) { if (q->type < 16) cnt[q->type]++; if (q->type == PROP_TYPE_WEAPON) SYS_Report("  WPN %p par %p stan %p %.0f %.0f %.0f wnum %d timer %d\n", q, q->parent, q->stan, q->pos.x, q->pos.y, q->pos.z, q->weapon ? q->weapon->weaponnum : -1, q->weapon ? q->weapon->timer : -9); } for (q = g_ActivePropsHead; q && g < 6000; q = q->next, g++) if (q->type == PROP_TYPE_OBJ && q->obj) SYS_Report("  OBJ type %d ammo %d at %.0f %.0f %.0f stan %p\n", q->obj->type, q->obj->type == PROPDEF_MAGAZINE ? ((AmmoCrateRecord *) q->obj)->ammoType : -1, q->pos.x, q->pos.y, q->pos.z, q->stan); SYS_Report("PROPCOUNT %d %d %d %d %d %d %d %d\n", cnt[0], cnt[1], cnt[2], cnt[3], cnt[4], cnt[5], cnt[6], cnt[7]); }
+            if ((b->tick % 600) == 300 && b->goal_weapon) SYS_Report("BOTFETCH %d going for weapon %d\n", slot, b->goal_weapon->weapon ? b->goal_weapon->weapon->weaponnum : -1);
             if ((b->tick % 150) < 30) { PropRecord *w = nearest_weapon(mx, my, mz); if (w) { extern f32 bondviewGetPlayerPitchRadians(void); extern s32 get_cur_playernum(void); extern void set_cur_player(s32); s32 pv = get_cur_playernum(); f32 pitch; set_cur_player(slot); pitch = bondviewGetPlayerPitchRadians(); set_cur_player(pv); SYS_Report("PICK pitch %f mystan %p wstan %p\n", pitch, me->prop->stan, w->stan); }
                 SYS_Report("ARMED bot %d armed %d weapon %p at %.0f %.0f %.0f me %.0f %.0f %.0f dist %.0f vis %d goal %p nav %d\n", slot, b->armed, w, w ? w->pos.x : 0.0f, w ? w->pos.y : 0.0f, w ? w->pos.z : 0.0f, mx, my, mz, dist, visible, b->goal, b->nav_ok); }
 #endif
@@ -989,19 +1372,20 @@ extern int sprintf(char *, const char *, ...);
                 want += atan2f(lateral, dist > 50.0f ? dist : 50.0f) * (180.0f / 3.14159265f);
             }
             if (b->armed) {
-                switch (b->pers) {
-                case PERS_RUSHER: // get in close
-                    fwd = dist > 250.0f ? 85.0f : (dist < 110.0f ? -25.0f : 45.0f);
-                    break;
-                case PERS_CAMPER: // keep the range, back off if they come close
-                    fwd = dist > 1500.0f ? 45.0f : (dist < 650.0f ? -60.0f : 0.0f);
-                    break;
-                case PERS_HUNTER: // press the attack, but not into their face
-                    fwd = dist > 700.0f ? 80.0f : (dist < 250.0f ? -40.0f : 30.0f);
-                    break;
-                default:
-                    fwd = dist > 900.0f ? 75.0f : (dist < 300.0f ? -40.0f : 20.0f);
-                    break;
+                {
+                    // each weapon has its distance; the personality shifts it
+                    const WeaponPlay *wp = &sWPlay[b->wclass];
+                    f32 best = wp->rbest;
+                    if (b->pers == PERS_RUSHER) best *= 0.7f;
+                    else if (b->pers == PERS_CAMPER) best *= 1.4f;
+                    else if (b->pers == PERS_HUNTER) best *= 0.9f;
+                    if (best < wp->rmin + 150.0f) best = wp->rmin + 150.0f;
+                    if (dist < wp->rmin + 60.0f) fwd = -80.0f;             // too close for this weapon: back off
+                    else if (dist > best * 1.5f) fwd = 80.0f;
+                    else if (dist > best * 1.1f) fwd = 45.0f;
+                    else if (dist < best * 0.6f) fwd = -50.0f;
+                    else fwd = b->pers == PERS_CAMPER ? 0.0f : 15.0f;
+                    if (b->wclass == WC_SNIPER && b->aim_hold > 0) fwd = 0.0f; // stand still for the shot
                 }
             } else {
                 fwd = dist > 60.0f ? 80.0f : 0.0f; // no gun: close in and slap
@@ -1032,6 +1416,21 @@ extern int sprintf(char *, const char *, ...);
                     }
                     b->goal_weapon = w;
                     if (w != NULL) goal = w;
+                } else if (!visible) {
+                    // armed, nobody about: a better gun lying near (the rocket
+                    // launcher, the sniper rifle...) is worth the walk
+                    PropRecord *w = b->goal_weapon;
+                    if (w == NULL || (w->type != PROP_TYPE_WEAPON && w->type != PROP_TYPE_OBJ) || w->parent != NULL || w->stan == NULL
+                        || (b->tick % 30) == (u32) slot) {
+                        gc_bot_phase = 81;
+                        w = better_weapon_near(mx, my, mz, b->weapon);
+                        gc_bot_phase = 82;
+#ifdef GC_DEBUG
+                        if (w != NULL) SYS_Report("BOTFETCH %d has %d going for %d\n", slot, b->weapon, w->weapon ? w->weapon->weaponnum : -1);
+#endif
+                    }
+                    b->goal_weapon = w;
+                    if (w != NULL) goal = w;
                 } else {
                     b->goal_weapon = NULL;
                 }
@@ -1057,6 +1456,11 @@ extern int sprintf(char *, const char *, ...);
             }
             if (b->goal != NULL) {
                 gstan = b->goal->stan; ggx = b->goal->pos.x; ggz = b->goal->pos.z;
+#ifdef GC_DEBUG
+                { f32 qx = b->goal->pos.x - mx, qz = b->goal->pos.z - mz;
+                  if (qx * qx + qz * qz < 60.0f * 60.0f && (b->tick % 30) == 0)
+                      SYS_Report("BOTATGOAL %d type %d objtype %d goal y %.0f me y %.0f has-remote %d\n", slot, b->goal->type, b->goal->obj ? b->goal->obj->type : -1, b->goal->pos.y, my, bot_has(slot, ITEM_REMOTEMINE)); }
+#endif
             } else {
                 if (b->mem_ticks > 0) {
                     b->mem_ticks--;
@@ -1104,6 +1508,36 @@ extern int sprintf(char *, const char *, ...);
 #ifdef GC_DEBUG
             if ((b->tick % 120) == 0) SYS_Report("BOTGOAL %d %s pos %.0f %.0f goal %.0f %.0f mem %d hunch %d tgt %d\n", slot, b->goal ? "weapon" : (b->mem_ticks > 0 && b->mem_stan) ? "memory" : "roam", mx, mz, ggx, ggz, b->mem_ticks, b->hunch_timer, b->target);
 #endif
+            gc_bot_phase = 77;
+            if (!visible && b->det_phase == 0) {
+                // carrying proximity or remote mines and nobody about: take one
+                // to a door or a weapon spawn and plant it (at most 3 down at once)
+                int mines_out = 0, i2;
+                s32 mine_item = bot_has(slot, ITEM_PROXIMITYMINE) ? ITEM_PROXIMITYMINE : bot_has(slot, ITEM_REMOTEMINE) ? ITEM_REMOTEMINE : ITEM_NOTHING;
+                for (i2 = 0; i2 < sNumMines; i2++) if (sMines[i2].owner == slot) mines_out++;
+#ifdef GC_TEST_NOPLANT
+                mine_item = ITEM_NOTHING;
+#endif
+                if (b->mine_spot < 0 && mine_item != ITEM_NOTHING && mines_out < 3 && (b->tick % 60) == (u32) slot * 7) {
+                    b->mine_spot = mine_spot_pick(mx, my, mz);
+                    b->mine_ticks = 0;
+                }
+                if (b->mine_spot >= 0) {
+                    if (mine_item == ITEM_NOTHING || ++b->mine_ticks > 60 * 25 || mine_near(sSpotX[b->mine_spot], sSpotZ[b->mine_spot], 300.0f)) {
+                        b->mine_spot = -1; // out of mines, took too long, or someone beat us to it
+                    } else {
+                        if (!class_is_mine(b->wclass) && b->switch_cool <= 0) {
+                            bot_switch_to(slot, mine_item);
+                            b->switch_cool = 60 * 2;
+                            b->armed_check = 20;
+                        }
+                        gstan = sSpotStan[b->mine_spot]; ggx = sSpotX[b->mine_spot]; ggz = sSpotZ[b->mine_spot];
+                        b->hold_ticks = 0;
+                    }
+                }
+            } else if (visible) {
+                b->mine_spot = -1; // fight first
+            }
             if (b->hold_ticks > 1 && !visible) {
                 // camper holding its spot: stand and look slowly left and right
                 gstan = NULL;
@@ -1358,6 +1792,123 @@ extern int sprintf(char *, const char *, ...);
         }
 
         {
+            f32 pitch_want = 0.0f;
+            gc_bot_phase = 70;
+            // planting: at the spot, face it, look down and drop the mine
+            if (b->mine_spot >= 0 && !visible) {
+                f32 qx = sSpotX[b->mine_spot] - mx, qz = sSpotZ[b->mine_spot] - mz;
+                if (qx * qx + qz * qz < 170.0f * 170.0f) {
+                    want = bearing_to(qx, qz);
+                    fwd = 0.0f; side = 0.0f;
+                    pitch_want = -60.0f; // steeply: onto the floor, not a crate or the door
+                    if (class_is_mine(b->wclass) && fabsf(wrap180(want - theta)) < 15.0f && b->shot_cool <= 0
+                        && (me->vv_verta < -45.0f || (b->mine_ticks % 90) == 89)) {
+                        pad->button |= BTN_Z;
+                        b->shot_cool = 40;
+                        mines_note(sSpotX[b->mine_spot], sSpotY[b->mine_spot], sSpotZ[b->mine_spot], slot, b->wclass, NULL);
+#ifdef GC_DEBUG
+                        SYS_Report("BOTMINE %d planted %s at %.0f %.0f\n", slot, b->wclass == WC_PROX ? "proximity" : b->wclass == WC_REMOTE ? "remote" : "timed", sSpotX[b->mine_spot], sSpotZ[b->mine_spot]);
+#endif
+                        b->mine_spot = -1;
+                        b->switch_cool = 30;
+                        b->roam_stan = NULL; // and walk away from it
+                    }
+                }
+            }
+            gc_bot_phase = 71;
+            // remote mines down: set one off when someone walks up to it (seen,
+            // or close enough to hear), as long as we're clear of the blast
+            if (b->det_phase == 0 && (b->tick & 3) == 0) {
+                int i2, q;
+                for (i2 = 0; i2 < sNumMines && b->det_phase == 0; i2++) {
+                    f32 ex, ez, md;
+                    if (sMines[i2].owner != slot || sMines[i2].kind != WC_REMOTE) continue;
+                    ex = sMines[i2].x - mx; ez = sMines[i2].z - mz; md = ex * ex + ez * ez;
+                    if (md < 480.0f * 480.0f) continue;
+                    for (q = 0; q < n; q++) {
+                        struct player *o = g_playerPointers[q];
+                        f32 ox, oz, od;
+                        if (q == slot || o == NULL || o->prop == NULL || !alive(o)) continue;
+                        ox = o->prop->pos.x - sMines[i2].x; oz = o->prop->pos.z - sMines[i2].z;
+                        od = (o->prop->pos.x - mx) * (o->prop->pos.x - mx) + (o->prop->pos.z - mz) * (o->prop->pos.z - mz);
+                        if (ox * ox + oz * oz < 330.0f * 330.0f && fabsf(o->prop->pos.y - sMines[i2].y) < 250.0f
+                            && ((visible && tgt == o) || od < 1500.0f * 1500.0f)) {
+                            b->det_phase = 1;
+#ifdef GC_DEBUG
+                            SYS_Report("BOTMINE %d detonates (player %d by the mine)\n", slot, q);
+#endif
+                            break;
+                        }
+                    }
+                }
+            }
+            gc_bot_phase = 72;
+            if (b->det_phase > 0) {
+                // the remote mine (or its detonator) in hand, then B held + A: boom
+                s32 trig = b->weapon == ITEM_REMOTEMINE || b->weapon == ITEM_TRIGGER;
+                if (!trig) {
+                    if (b->switch_cool <= 0) {
+                        bot_switch_to(slot, bot_has(slot, ITEM_REMOTEMINE) ? ITEM_REMOTEMINE : ITEM_TRIGGER);
+                        b->switch_cool = 50; b->armed_check = 15;
+                    }
+                    if (++b->det_phase > 150) b->det_phase = 0; // couldn't: give up
+                } else if (b->weapon == ITEM_TRIGGER) {
+                    pad->button |= BTN_Z;
+                    b->det_phase = 0;
+                } else if (b->det_phase < 200) {
+                    pad->button |= BTN_B; b->det_phase = 200;           // hold B ...
+                } else {
+                    pad->button |= BTN_B | BTN_A; b->det_phase = 0;   // ... and press A
+                    {
+                        int i2;
+                        for (i2 = 0; i2 < sNumMines; ) {
+                            if (sMines[i2].owner == slot && sMines[i2].kind == WC_REMOTE) { sMines[i2] = sMines[--sNumMines]; continue; }
+                            i2++;
+                        }
+                    }
+                }
+            }
+            gc_bot_phase = 73;
+            // thrown a grenade or timed mine: get away from where it'll go off
+            if (b->flee_ticks > 0) {
+                f32 qx = mx - b->flee_x, qz = mz - b->flee_z;
+                b->flee_ticks--;
+                if (qx * qx + qz * qz < 700.0f * 700.0f) {
+                    want = bearing_to(qx, qz);
+                    fwd = 80.0f;
+                }
+            }
+            gc_bot_phase = 74;
+            // keep off mines: if the way ahead passes one, step round it
+            if (sNumMines > 0 && fwd > 0.0f) {
+                int i2;
+                for (i2 = 0; i2 < sNumMines; i2++) {
+                    f32 qx, qz, d2;
+                    if (sMines[i2].kind == WC_TIMED || (sMines[i2].owner == slot && sMines[i2].kind == WC_REMOTE)) continue;
+                    qx = sMines[i2].x - mx; qz = sMines[i2].z - mz; d2 = qx * qx + qz * qz;
+                    if (d2 < 420.0f * 420.0f && fabsf(sMines[i2].y - my) < 200.0f) {
+                        f32 rel = wrap180(bearing_to(qx, qz) - want);
+                        if (fabsf(rel) < 40.0f) {
+                            want += rel > 0.0f ? -55.0f : 55.0f; // go round the side it isn't on
+                            if (d2 < 200.0f * 200.0f) fwd = -40.0f; // right on it: back off
+                        }
+                    }
+                }
+            }
+            gc_bot_phase = 75;
+            // look up for a lob, down to plant, level otherwise
+            if (visible && b->armed && tgt != NULL && b->det_phase == 0) {
+                f32 lp = lob_pitch(b->wclass, dist);
+                if (lp > 0.0f) {
+                    f32 dy = tgt->prop->pos.y - my;
+                    pitch_want = lp + atan2f(dy, dist > 50.0f ? dist : 50.0f) * (180.0f / 3.14159265f) * 0.8f;
+                }
+            }
+            if (b->switch_cool > 0) b->switch_cool--;
+            // (a level look is left to the game's auto-aim while fighting)
+            if (pitch_want != 0.0f || (!visible && fabsf(me->vv_verta) > 8.0f)) aim_pitch(b, me, pad, pitch_want);
+
+            gc_bot_phase = 76;
             f32 err = wrap180(want - theta);
             // proportional turn with damping on how fast we are already
             // turning, so the bot settles on a heading instead of overshooting
@@ -1412,13 +1963,48 @@ extern int sprintf(char *, const char *, ...);
             // distance (a body is ~60 units wide), with some slack for the
             // game's auto-aim
             f32 fire_win = dist > 1.0f ? atan2f(90.0f, dist) * (180.0f / 3.14159265f) + 3.0f : 15.0f;
+            const WeaponPlay *wp = &sWPlay[b->armed ? b->wclass : WC_MELEE];
+            int c = b->armed ? b->wclass : WC_MELEE;
             if (fire_win > 15.0f) fire_win = 15.0f;
-            if (visible && b->seen_frames > reaction && fabsf(err) < fire_win && dist < (b->armed ? 6000.0f : 110.0f)) {
-                // fire in bursts
-                if (b->fire_frames <= 0) {
-                    b->fire_frames = 8 + rnd() % 20;
+            if (wp->win > 0.0f && wp->win < fire_win) fire_win = wp->win;
+            if (b->shot_cool > 0) b->shot_cool--;
+            if (c == WC_SNIPER) {
+                // sniper: line up, zoom in (hold R) with the stick still, then
+                // one shot; up close it is fired from the hip like any rifle
+                if (visible && dist > 700.0f && fabsf(err) < 6.0f && b->seen_frames > reaction) {
+                    b->aim_hold++;
+                    pad->button |= BTN_R;
+                    pad->stick_x = 0;
+                } else {
+                    b->aim_hold = 0;
+                }
+            } else {
+                b->aim_hold = 0;
+            }
+            if (visible && b->seen_frames > reaction && fabsf(err) < fire_win && dist < (b->armed ? wp->rmax * 1.5f : 110.0f)
+                && dist >= wp->rmin && b->flee_ticks <= 0 && b->det_phase == 0 && b->weapon != ITEM_TRIGGER) {
+                if (wp->gap > 0) {
+                    // single shots / throws: one press, then wait for the weapon
+                    int ready = b->shot_cool <= 0 && (c != WC_SNIPER || dist <= 700.0f || b->aim_hold > 12);
+                    if (ready) {
+                        pad->button |= BTN_Z;
+                        area_mark_shot(mx, mz);
+                        b->shot_cool = wp->gap + rnd() % 8;
+#ifdef GC_DEBUG
+                        b->dbg_fire++;
+#endif
+                        if (c == WC_TIMED || c == WC_GRENADE) {
+                            // thrown something that's going off: get clear
+                            b->flee_ticks = c == WC_TIMED ? 60 * 4 : 60 * 2;
+                            b->flee_x = tgt->prop->pos.x; b->flee_z = tgt->prop->pos.z;
+                        }
+                    }
+                } else if (b->fire_frames <= 0) {
+                    // automatic weapons: bursts (longer for the automatics)
+                    b->fire_frames = c == WC_AUTO ? 10 + rnd() % 24 : 8 + rnd() % 14;
                 }
             }
+            if (b->weapon == ITEM_TRIGGER) b->fire_frames = 0; // (it would set our mines off)
             if (b->fire_frames > 0) {
                 b->fire_frames--;
                 if ((b->fire_frames & 3) != 0) {
@@ -1463,6 +2049,10 @@ static void gc_bots_think_inner(void) {
         // everyone's whereabouts, for the shared map memory
         int q;
         area_reset_if_new_level();
+#ifndef GC_TEST_NOSCAN
+        if ((sNavClock % 60) == 0) { gc_bot_phase = 78; mines_scan(); gc_bot_phase = 79; }
+#endif
+
         if ((sNavClock & 7) == 0) {
             for (q = 1; q < getPlayerCount(); q++) {
                 struct player *pl = g_playerPointers[q];
@@ -1581,6 +2171,29 @@ static void gc_bots_think_inner(void) {
             } else {
                 bot_game(s, b, pad);
             }
+#ifdef GC_TEST_BOTITEM
+            // test only: hand each bot an item (with its ammo) once, to
+            // check how bots use it without waiting for a pick-up
+            {
+                static u32 given[4];
+                if (given[s] == 0 && b->tick > 200) {
+                    extern int bondinvAddInvItem(s32);
+                    extern s32 get_cur_playernum(void);
+                    extern void set_cur_player(s32);
+                    extern void give_cur_player_ammo(s32, s32);
+                    s32 pv = get_cur_playernum();
+                    set_cur_player(s);
+                    bondinvAddInvItem(GC_TEST_BOTITEM);
+                    if (GC_TEST_BOTITEM == ITEM_REMOTEMINE) bondinvAddInvItem(ITEM_TRIGGER);
+                    give_cur_player_ammo(GC_TEST_BOTITEM == ITEM_REMOTEMINE ? AMMO_REMOTEMINE : GC_TEST_BOTITEM == ITEM_PROXIMITYMINE ? AMMO_PROXMINE :
+                                         GC_TEST_BOTITEM == ITEM_TIMEDMINE ? AMMO_TIMEDMINE : GC_TEST_BOTITEM == ITEM_GRENADE ? AMMO_GRENADE :
+                                         GC_TEST_BOTITEM == ITEM_THROWKNIFE ? AMMO_KNIFE : GC_TEST_BOTITEM == ITEM_ROCKETLAUNCH ? AMMO_ROCKETS : AMMO_GRENADEROUND, 6);
+                    set_cur_player(pv);
+                    given[s] = 1;
+                    SYS_Report("BOTITEM %d given %d\n", s, GC_TEST_BOTITEM);
+                }
+            }
+#endif
 #ifdef GC_TEST_KILL
             // Test only: kill this bot now and then so the death blood and
             // sting can be checked without waiting for a real fight.
@@ -1596,6 +2209,10 @@ static void gc_bots_think_inner(void) {
             }
 #endif
 #ifdef GC_DEBUG
+            if ((b->tick % 600) == 0) {
+                struct player *me2 = g_playerPointers[s];
+                SYS_Report("BOTW %d weapon %d class %d has-remote %d has-prox %d verta %.1f mines %d spot %d goal %p\n", s, b->weapon, b->wclass, bot_has(s, ITEM_REMOTEMINE), bot_has(s, ITEM_PROXIMITYMINE), me2 ? me2->vv_verta : 0.0f, sNumMines, b->mine_spot, b->goal);
+            }
             if ((b->tick % 1800) == 0) {
                 SYS_Report("BOTQ %d stuck %d dist %f wall %d vis %d fire %d sign %d/%d nav %d err %.1f arm %d\n", s, b->dbg_stuck, b->dbg_dist, b->dbg_wall, b->dbg_vis, b->dbg_fire, b->turn_sign_known, (int) b->turn_sign, b->dbg_navok, b->dbg_vis ? b->dbg_err / b->dbg_vis : 0.0f, b->armed); b->dbg_navok = 0; b->dbg_err = 0.0f;
                 b->dbg_stuck = 0; b->dbg_dist = 0.0f; b->dbg_wall = b->dbg_vis = b->dbg_fire = 0;

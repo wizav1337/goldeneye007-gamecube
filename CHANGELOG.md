@@ -7,6 +7,40 @@ this list.
 
 ---
 
+## Preview 32: bots know their weapons
+
+**Every kind of weapon has its own way of being used**
+
+| Weapon | How bots use it |
+| --- | --- |
+| Slappers, knife | close in |
+| Pistols (PP7, DD44, Klobb...) | aimed shots from middle range |
+| Automatics (KF7, ZMG, D5K, AR33, RCP90, laser) | bursts, middle range |
+| Shotguns | get in close (about 220 units), one shot at a time |
+| Cougar Magnum, Golden Gun | one careful shot at a time, only when the aim is tight |
+| Sniper rifle | keeps far back, stands still, zooms in (holds R), single shots; fired from the hip up close |
+| Rocket launcher | fights from about 1200 units; never fires inside 450 (its own blast), backs off instead |
+| Grenade launcher | lobs (aims up with distance), never inside 380 |
+| Hand grenades | lobbed by distance, then the bot gets clear |
+| Throwing knives | short-middle range, aimed slightly high |
+| Proximity mines | planted on the floor by doors and weapon spawns |
+| Remote mines | planted the same way, set off (B + A, as players do) when someone walks up to one while the bot is clear of the blast |
+| Timed mines | thrown at people, then the bot runs |
+
+- **Choosing the right weapon:** bots switch to whatever they carry that suits
+  the distance (rockets far, a gun up close) and don't flip-flop.
+- **Fetching the set's special weapon:** bots go and get rocket launchers,
+  sniper rifles, magnums and shotguns lying nearby, and the mines, grenades and
+  knives that come in the ammo crates.
+- **Mines are remembered:** bots keep off mines they've seen or planted, and
+  don't fetch a weapon someone has mined.
+- **Up and down aim:** bots now look up and down (C-buttons, as players do),
+  for lobbing and for planting mines.
+- **Never fights with the detonator:** the remote-mine detonator isn't
+  treated as a gun.
+- **Renderer safety net:** a broken drawing list (such as a held-weapon model
+  replaced mid-frame) now costs at most one frame, never a hang.
+
 ## Preview 31
 
 **Bots spread over the whole map, and still find the fight**

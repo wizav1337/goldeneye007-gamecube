@@ -2386,11 +2386,24 @@ static void gc_dl_ring_dump(const char *why) {
     }
 }
 #endif
+// Guards against a broken display list (a model replaced in memory while a
+// list still points at it, as when a held weapon is swapped): the RSP's call
+// stack is 10 deep, and no real frame comes near a million commands. Either
+// limit ends the frame's drawing instead of looping for ever.
+#define GC_DL_MAX_DEPTH 18
+#define GC_DL_MAX_CMDS 1500000u
+static int gc_dl_depth;
+static uint32_t gc_dl_frame_cmds;
+uint32_t gc_dl_aborts;
 static void gfx_run_dl(Gfx* cmd) {
     int dummy = 0;
     for (;;) {
         uint32_t opcode = cmd->words.w0 >> 24;
         gc_dbg_cmds++;
+        if (++gc_dl_frame_cmds > GC_DL_MAX_CMDS) {
+            if (gc_dl_frame_cmds == GC_DL_MAX_CMDS + 1) gc_dl_aborts++;
+            return;
+        }
 #ifdef GC_DEBUG
         {
             extern int gc_trace_cmds;
@@ -2500,7 +2513,13 @@ static void gfx_run_dl(Gfx* cmd) {
 #endif
                 if (C0(16, 1) == 0) {
                     // Push return address
+                    if (gc_dl_depth >= GC_DL_MAX_DEPTH) {
+                        gc_dl_aborts++;
+                        break; // deeper than the RSP could go: skip it
+                    }
+                    gc_dl_depth++;
                     gfx_run_dl((Gfx *)seg_addr(cmd->words.w1));
+                    gc_dl_depth--;
                 } else {
                     cmd = (Gfx *)seg_addr(cmd->words.w1);
                     --cmd; // increase after break
@@ -2828,6 +2847,7 @@ void gfx_run(Gfx *commands) {
     uint32_t p0 = perf_ticks();
 #endif
     gfx_rapi->start_frame();
+    gc_dl_frame_cmds = 0; gc_dl_depth = 0;
     gfx_run_dl(commands);
     gfx_flush();
 #ifdef GC_PERF_REPORT

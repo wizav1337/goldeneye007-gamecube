@@ -4532,6 +4532,9 @@ void interface_menu0E_mpoptions(void)
 #ifdef GC_AUTOMP_PLAYERS
             init_mp_options_for_scenario(GC_AUTOMP_PLAYERS); // as the Players option does
 #endif
+#ifdef GC_AUTOMP_WEAPONS
+            { extern void setMPWeaponSet(s32); setMPWeaponSet(GC_AUTOMP_WEAPONS); }
+#endif
             tab_start_selected = 1;
         }
     }
