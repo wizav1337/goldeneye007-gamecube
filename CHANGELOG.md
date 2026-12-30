@@ -7,6 +7,25 @@ this list.
 
 ---
 
+## Version 1.0
+
+The first full release, after 33 preview builds, a long series of tests on
+a real GameCube, and a full play-through with no issues found.
+
+**What 1.0 is**
+- GoldenEye 007 running natively on GameCube (and on a Wii in GameCube
+  mode), built from your own N64 ROM dump, not emulated.
+- All 20 solo missions and every multiplayer map, everything unlocked.
+- 1–4 player split-screen at a steady 30 fps, with up to 3 bots. Bots have
+  four personalities, use every weapon type properly (rockets, sniper zoom,
+  grenade lobs, mines), find each other, and explore the whole map.
+- Choose how many humans play; bots fill the rest.
+- 480p / 480i, PAL60 on PAL consoles, controller rumble (can be turned off),
+  a bootable ISO with its own banner.
+
+**Since preview 33**
+- The disc banner says "Native GameCube port v1.0".
+
 ## Preview 33
 
 - **Fixed a multiplayer crash** (red exception screen, DSI at address 0x10,

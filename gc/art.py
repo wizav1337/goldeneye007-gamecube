@@ -125,7 +125,7 @@ def pad(t, n):
 bn = b''.join(v.to_bytes(2, 'big') for v in to_rgb5a3_tiled(disc))
 open(f'{OUT}/opening.bnr', 'wb').write(
     b'BNR1'.ljust(32, b'\0') + bn + pad('GoldenEye 007', 32) + pad('Rare / Nintendo', 32)
-    + pad('GoldenEye 007', 64) + pad('Native GameCube port', 64)
+    + pad('GoldenEye 007', 64) + pad('Native GameCube port v1.0', 64)
     + pad('Native GameCube version: Solo missions and\n1-4 player multiplayer with optional bots.', 128))
 
 prev = Image.new('RGBA', (96 * 4 + 8, 32 * 4 + 8 + 136), (30, 30, 30, 255))

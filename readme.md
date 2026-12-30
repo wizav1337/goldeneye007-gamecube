@@ -9,7 +9,7 @@ emulator.
 it you need your own dump of the US cartridge (`baserom.u.z64`). The DOL and ISO
 you build contain that data, so keep them for yourself and don't share them.
 
-See **[CHANGELOG.md](./CHANGELOG.md)** for every preview build and what it fixed.
+**Current version: 1.0.** See **[CHANGELOG.md](./CHANGELOG.md)** for every build and what it fixed.
 
 ## What the port does
 
