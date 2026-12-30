@@ -848,6 +848,15 @@ f32 getinstsize(Model *arg0)
     }
     #endif
 
+#ifdef TARGET_GC
+    // An object whose model description isn't there (seen in multiplayer):
+    // the N64 read harmless low memory at address 0x10, the GameCube stops
+    // with an exception (DSI, DAR 0x10). Treat it as having no size.
+    if (arg0 == NULL || arg0->obj == NULL)
+    {
+        return 0.0f;
+    }
+#endif
     return arg0->obj->BoundingVolumeRadius * arg0->scale;
 }
 

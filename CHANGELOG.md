@@ -7,6 +7,14 @@ this list.
 
 ---
 
+## Preview 33
+
+- **Fixed a multiplayer crash** (red exception screen, DSI at address 0x10,
+  reported on real hardware). An object whose model description was missing
+  was asked for its size before drawing. On the N64 that read harmless low
+  memory; the GameCube stops with an exception. Such an object is now
+  treated as having no size and simply isn't drawn.
+
 ## Preview 32: bots know their weapons
 
 **Every kind of weapon has its own way of being used**

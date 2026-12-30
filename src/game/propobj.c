@@ -5871,6 +5871,16 @@ s32 objTick(struct PropRecord *prop)
 	{
 		var_v1_5 = ((!(obj->runtime_bitflags & RUNTIMEBITFLAG_00000800)) && (!(obj->flags2 & PROPFLAG2_00080000))) ? (posIsOnScreen(prop, &obj->runtime_pos, getinstsize(model), applyFogCull)) : (0);
 	}
+#ifdef TARGET_GC
+	// no model description to draw from (see getinstsize): never draw it
+	if (model == NULL || model->obj == NULL)
+	{
+		var_v1_5 = 0;
+#ifdef GC_DEBUG
+		{ extern void SYS_Report(const char *, ...); static int n; if (n++ < 4) SYS_Report("NOMODEL obj type %d prop type %d pos %.0f %.0f %.0f\n", obj->type, prop->type, prop->pos.x, prop->pos.y, prop->pos.z); }
+#endif
+	}
+#endif
 
 	if (var_v1_5 != 0)
 	{
