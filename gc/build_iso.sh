@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later (see LICENSE)
 # Usage, from the repository root: gc/build_iso.sh [output.iso]
 # The disc carries one DOL with the ROM image embedded (low in RAM, below the
 # apploader at 0x81200000), so every loader - IPL apploader, Swiss, an ODE -

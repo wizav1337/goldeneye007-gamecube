@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later (see LICENSE) */
 #ifndef GFX_GX_H
 #define GFX_GX_H
 

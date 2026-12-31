@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later (see LICENSE) */
 /* &ANIM_DATA_x = offset of the record in the animation_data segment (linked at 0 on N64). */
 .global ANIM_DATA_empty
 .set ANIM_DATA_empty, 0x0

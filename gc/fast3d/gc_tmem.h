@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later (see LICENSE) */
 // Texture memory (TMEM) emulation for GoldenEye.
 //
 // SM64 always loaded one image per tile, so the original fast3d took the

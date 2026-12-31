@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later (see LICENSE) */
 /* The global image bank (assets/oddtextures.c) is linked into segment 2 on the N64:
  * its symbols are 0x02000000 + offset. texReset() rebases them onto the RAM copy
  * (ptr - 0x02000000 + sym), and DLs that call them directly go through the segment table. */

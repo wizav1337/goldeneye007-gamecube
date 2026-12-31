@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later (see LICENSE) */
 #ifndef GC_PERF_H
 #define GC_PERF_H
 // Developer-only frame profiler, enabled with -DGC_PERF_REPORT

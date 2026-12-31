@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later (see LICENSE) */
 // libultra OS layer for GoldenEye on GameCube: threads, message queues, events,
 // interrupt masking, timers and time, on top of libogc's LWP kernel.
 //

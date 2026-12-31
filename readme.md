@@ -96,6 +96,28 @@ your ODE. The port has been tested in Dolphin and on a real GameCube.
 The changes to the decomp's own files are kept behind `TARGET_GC`, so the N64
 build is unaffected.
 
+## License
+
+The GameCube port's own code is licensed under the **GNU General Public
+License v3.0 or later** (see [LICENSE](./LICENSE)). That covers the files
+marked `SPDX-License-Identifier: GPL-3.0-or-later`:
+
+- `gc/` — the libultra OS layer, platform, audio, boot screen, apploader,
+  disc and banner tools (except `gc/sm64inc/` and the fast3d files below)
+- `gc/fast3d/gfx_gx.c`, `gfx_gx.h`, `gfx_gx_wm.c`, `gfx_gx_wm.h`,
+  `gc_tmem.h` — the GameCube GX renderer back end
+- `gcgame/` — the bots and other GameCube-only game code
+- `Makefile.gc` and `.github/`
+
+**Not covered by this license** (it can only cover code we wrote):
+
+- The decompilation (`src/`, `include/` and the rest of the n64decomp/007
+  tree), including the port's changes inside those files.
+- The renderer core taken from the Super Mario 64 PC port (`gfx_pc.c`,
+  `gfx_cc.*` and the other `gc/fast3d` headers) and `gc/sm64inc/`.
+- GoldenEye 007 itself: its code, assets and names belong to their owners.
+  No game data is included; you build from your own ROM dump.
+
 ## Credits
 
 - The n64decomp/007 team, for the decompilation this is built on.

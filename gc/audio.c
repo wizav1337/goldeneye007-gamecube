@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later (see LICENSE) */
 // Audio output through AI DMA: the game mixes at 32 kHz stereo s16 (big-endian,
 // the GameCube's native order) and hands each frame to osAiSetNextBuffer.
 #include <gccore.h>

@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later (see LICENSE) */
 #ifndef GC_SAVE_H
 #define GC_SAVE_H
 typedef enum {

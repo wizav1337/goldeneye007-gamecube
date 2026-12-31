@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later (see LICENSE) */
 /* Stand-ins for the N64-only parts of the boot and debug code. */
 #include <ultra64.h>
 #include <bondgame.h>

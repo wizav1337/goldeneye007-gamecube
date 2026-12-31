@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later (see LICENSE) */
 // Memory card screen shown before the game starts, when there is something to
 // decide: no card, no save file yet, a full card or a damaged one. Drawn
 // straight into the external framebuffer (YUV), before GX takes over.

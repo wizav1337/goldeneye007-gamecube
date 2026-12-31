@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later (see LICENSE) */
 // Mirrors of the libultra types the GameCube port layer touches. libultra's
 // own headers clash with libogc's, so the port layer uses these; the layouts
 // match include/PR/os.h and sptask.h exactly.

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later (see LICENSE)
 """Memory card banner/icon (CI8 + RGB5A3 palette) and disc banner (RGB5A3) for the
 GoldenEye GameCube port. Original artwork: a plain gradient, a generic target reticle
 and the title in an ordinary font (no game logos or characters)."""

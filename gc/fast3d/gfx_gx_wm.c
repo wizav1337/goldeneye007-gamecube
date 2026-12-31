@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later (see LICENSE) */
 #ifdef TARGET_GX
 
 #include <stdlib.h>

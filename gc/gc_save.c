@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later (see LICENSE) */
 // Save storage on an original GameCube memory card.
 //
 // One file, "GoldenEye 007", 2 blocks, with its own banner and icon in the

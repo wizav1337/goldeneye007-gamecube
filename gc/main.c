@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later (see LICENSE) */
 // GoldenEye 007 for GameCube: replaces the N64 boot path (boot.s -> init()):
 // set up the hardware, then run the game's mainproc() as the N64 main thread.
 #include <gccore.h>

@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later (see LICENSE) */
 // Minimal GameCube apploader: loads the DOL and the FST of this disc image.
 typedef unsigned int u32;
 typedef unsigned char u8;

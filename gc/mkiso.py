@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later (see LICENSE)
 """mkiso.py apploader.bin game.dol opening.bnr out.iso [rom.z64]"""
 import struct, sys
 app, dol, bnr, out = sys.argv[1:5]

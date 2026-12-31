@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later (see LICENSE) */
 #if 0 /* old disc build: the ROM was read from the disc at run time */
 /* Disc build: the apploader reads the ROM image from the disc to 0x80BF0000
  * (just below the FST it puts at the top of RAM); the DOL stays small. */

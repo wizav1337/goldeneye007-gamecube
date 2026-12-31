@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later (see LICENSE) */
 // Debug: report malloc lock use with interrupts disabled.
 #include <gccore.h>
 extern void __real___syscall_malloc_lock(struct _reent *r);

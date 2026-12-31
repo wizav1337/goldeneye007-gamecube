@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later (see LICENSE) */
 #include <malloc.h>
 // GameCube hardware layer for GoldenEye: cartridge (PI), video (VI), the RSP
 // tasks (graphics and audio, run in software), controllers, EEPROM saves and

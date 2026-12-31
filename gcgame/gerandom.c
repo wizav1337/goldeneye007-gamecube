@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later (see LICENSE) */
 /* C versions of src/random.s and src/game/chrObjRandom.s (from the GE PC port). */
 /*
  * PRNG — ported verbatim from src/random.s (MIPS assembly, not compiled for
